@@ -25,3 +25,24 @@
 .claude
 .vscode
 .temp
+
+# Local caches, artifacts & Python bytecode
+/.cache/
+/artifacts/
+/Microsoft/
+**/__pycache__/
+*.pyc
+/.version-state.json
+
+# Large VM binary images (download separately; see README.md)
+feature/hish_main/src/main/resources/rawfile/vm/*.qcow2
+feature/hish_main/src/main/resources/rawfile/vm/kernel_*
+
+# Local internal agent/handoff notes (kept locally, not published)
+/AGENTS.md
+/CODEX_TASK.md
+/HANDOFF.md
+/PLAN.md
+/MIGRATION_MATRIX.md
+/UI_REDESIGN.md
+/LOCAL_AGENT.md

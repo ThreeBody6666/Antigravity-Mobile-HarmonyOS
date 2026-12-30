@@ -1,0 +1,60 @@
+{
+  "color": [
+    { "name": "ag_ambient_blue", "value": "#144B6BFF" },
+    { "name": "ag_ambient_violet", "value": "#0E7C5CFF" },
+    { "name": "ag_glow", "value": "#4B6BFF" },
+    { "name": "ag_accent2", "value": "#7C5CFF" },
+    {
+      "name": "ag_canvas",
+      "value": "#F7F8FA"
+    },
+    {
+      "name": "ag_rail",
+      "value": "#F1F3F6"
+    },
+    {
+      "name": "ag_ink",
+      "value": "#1F1E1C"
+    },
+    {
+      "name": "ag_muted",
+      "value": "#5B6270"
+    },
+    {
+      "name": "ag_quiet",
+      "value": "#8890A0"
+    },
+    {
+      "name": "ag_line",
+      "value": "#E4E8F0"
+    },
+    {
+      "name": "ag_accent",
+      "value": "#3B5CE6"
+    },
+    {
+      "name": "ag_select",
+      "value": "#E7ECF5"
+    },
+    {
+      "name": "ag_sheet",
+      "value": "#F5FFFFFF"
+    },
+    {
+      "name": "ag_bubble",
+      "value": "#EEF1F6"
+    },
+    {
+      "name": "ag_solid",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "ag_danger",
+      "value": "#B34036"
+    },
+    {
+      "name": "ag_mono",
+      "value": "#24364D"
+    }
+  ]
+}

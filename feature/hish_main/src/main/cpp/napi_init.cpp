@@ -933,7 +933,6 @@ void serial_output_worker(const char *unix_socket_path) {
                 auto hex = convert_to_hex(buffer, r);
                 //  call callback registered by ArkTS
                 on_serial_data_received(hex);
-                OH_LOG_INFO(LOG_APP, "Received, data: %{public}s", hex.c_str());
             } else if (r < 0) {
                 OH_LOG_INFO(LOG_APP, "Program exited, %{public}ld %{public}d", r, errno);
                 broken = true;
@@ -1079,8 +1078,6 @@ static napi_value sendInput(napi_env env, napi_callback_info info) {
     }
 
     // P0-06修复: 将ret改为length
-    std::string hex = convert_to_hex(data, length);
-    OH_LOG_INFO(LOG_APP, "Send, data: %{public}s", hex.c_str());
 
     int written = 0;
     while (written < (int)length)

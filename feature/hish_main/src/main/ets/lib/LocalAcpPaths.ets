@@ -1,0 +1,5 @@
+export const LOCAL_ACP_SOCKET = '/agy.sock'
+export const LOCAL_ACP_PORT = 'org.antigravity.acp.0'
+export const LOCAL_ACP_MOUNT = 'agybridge'
+export const LOCAL_ACP_ASSET = 'acp-bridge.js'
+export const LOCAL_ACP_DIRECTORY = '/agent'

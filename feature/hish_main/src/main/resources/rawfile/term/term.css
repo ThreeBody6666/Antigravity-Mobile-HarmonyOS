@@ -1,6 +1,7 @@
 body {
     margin: 0;
-    background: #000;
+    background: transparent;
+    color: var(--terminal-foreground, #fff);
     overflow: hidden;
 }
 
@@ -10,7 +11,8 @@ body {
     bottom: 0;
     left: 0;
     right: 0;
-    padding: 0 4px;
+    padding: 8px 12px;
+    box-sizing: border-box;
 }
 
 #terminal {
@@ -85,16 +87,28 @@ body.italics-off .xterm-rows span {
     -webkit-user-select: text !important;
 }
 
+/* 终端背景由 ArkUI 设置，避免 xterm 默认黑色遮住用户选择的颜色 */
+.xterm .xterm-screen,
+.xterm .xterm-viewport {
+    background-color: transparent !important;
+}
+
 /* Optimize viewport for touch scrolling */
 .xterm-viewport {
     -webkit-overflow-scrolling: touch !important;
     touch-action: pan-y pan-x !important;
 }
 
+/* 输入法组合文本跟随当前主题，避免浅色终端里出现黑底白字。 */
+.xterm .composition-view {
+    background: var(--terminal-composition-background, transparent);
+    color: var(--terminal-foreground, #ffffff);
+}
+
 /* VISIBILITY FIX: Make selection visible */
 ::selection {
-    background-color: rgba(255, 255, 255, 0.4) !important;
-    color: #ffffff !important;
+    background-color: var(--terminal-selection, rgba(255, 255, 255, 0.4)) !important;
+    color: var(--terminal-foreground, #ffffff) !important;
 }
 
 .xterm-rows span {

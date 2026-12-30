@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "HiSH Entry Module"
+      "value": "本机 Antigravity 智能体模块"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "HiSH Entry Ability"
+      "value": "在设备内的 Linux 中运行官方 CLI 与自有模型"
     },
     {
       "name": "EntryAbility_label",
-      "value": "HiSH 开发版"
+      "value": "Antigravity"
     },
     {
       "name": "Setting_title",
@@ -118,7 +118,7 @@
     },
     {
       "name": "setting_reset_linux_content",
-      "value": "重置Linux会清除Linux环境中的数据并立即重启HiSH，是否继续？"
+      "value": "重置 Linux 会清除 Linux 环境中的数据并立即重启 Antigravity，是否继续？"
     },
     {
       "name": "setting_reset_linux_reset",
@@ -166,11 +166,11 @@
     },
     {
       "name": "empty_shared_folder_prompt",
-      "value": "点击右上角添加文件至共享文件夹\n即可在HiSH的/mnt/share下进行访问\n详情可参考“使用指南->共享文件夹”"
+      "value": "点击右上角添加文件至共享文件夹\n即可在 Antigravity 的 /mnt/share 下进行访问\n详情可参考“使用指南->共享文件夹”"
     },
     {
       "name": "restart_hish_to_apply_changes",
-      "value": "端口配置已保存，将在HiSH重启后生效"
+      "value": "端口配置已保存，将在 Antigravity 重启后生效"
     },
     {
       "name": "copy_text",
@@ -210,7 +210,7 @@
     },
     {
       "name": "copy_guest_path",
-      "value": "复制HiSH路径"
+      "value": "复制 Linux 路径"
     },
     {
       "name": "guest_path_copied_prompt",
@@ -334,7 +334,7 @@
     },
     {
       "name": "like_this_app",
-      "value": "评价HiSH"
+      "value": "评价 Antigravity"
     },
     {
       "name": "image_management",
@@ -1022,7 +1022,7 @@
     },
     {
       "name": "msg_shared_folder_guide",
-      "value": "点击右上角添加文件至共享文件夹\n即可在HiSH的/mnt/share下进行访问\n详情可参考“"
+      "value": "点击右上角添加文件至共享文件夹\n即可在 Antigravity 的 /mnt/share 下进行访问\n详情可参考“"
     },
     {
       "name": "msg_shared_folder_guide_link",
@@ -1442,7 +1442,7 @@
     },
     {
       "name": "msg_restart_confirm",
-      "value": "将重启HiSH并启动"
+      "value": "将重启 Antigravity 并启动"
     },
     {
       "name": "msg_restart_confirm_suffix",

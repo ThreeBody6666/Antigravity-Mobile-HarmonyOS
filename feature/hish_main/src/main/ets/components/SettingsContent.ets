@@ -8,9 +8,9 @@ import appOption, { CursorShape, savePreference, UserFont } from '../model/appOp
 import { OpenSourceContent } from './OpenSourceContent';
 import { BlockTitle, LinkItem, SettingBlockStyle, SettingItem } from './SettingsBase';
 import deviceInfo from '@ohos.deviceInfo';
-import { backgroundRunningManager } from '../lib/backgroundRunningManager';
 import copyFile from '../lib/copyFile';
 import { ImmersiveButtonModifier } from '../lib/immersiveButton';
+import { StudioMotion } from '../model/StudioMotion';
 
 const DOMAIN = 0x0000;
 
@@ -59,14 +59,15 @@ export default struct SettingsContent {
   @Watch('saveTermBackgroundBlur') @StorageProp(appOption.terminalBackgroundBlur) termBackgroundBlur: number = 0
   @Watch('saveTermUserFonts') @StorageProp(appOption.terminalUserFonts) userFonts: UserFont[] = []
   @State colorInput: string = ''
-  @Watch('saveRunningInBackground') @StorageProp(appOption.runningInBackground) runningInBackground: boolean = false
   @Watch('saveDisplayStatusBar') @StorageProp(appOption.displayStatusBar) displayStatusBar: boolean = false
   @Watch('saveVncEnabled') @StorageProp(appOption.vncEnabled) vncEnabled: boolean = false
   @Watch('saveVncPortMode') @StorageProp(appOption.vncPortMode) vncPortMode: string = 'local'
   @Watch('saveVncPort') @StorageProp(appOption.vncPort) vncPort: number = 5900
   @StorageProp('bundleInfo') bundleInfo?: bundleManager.BundleInfo = undefined
   @StorageProp('versionCode') versionCode: number = 0
+  @StorageProp('agSafeBottom') safeBottom: number = 0
   openSourceController: CustomDialogController = new CustomDialogController({
+    backgroundColor: $r('app.color.ag_sheet'),
     builder: CustomContentDialog({
       primaryTitle: $r('app.string.open_source_license'),
       contentBuilder: () => {
@@ -75,6 +76,7 @@ export default struct SettingsContent {
       buttons: [{
         value: $r('app.string.SettingComplete_label'),
         buttonStyle: ButtonStyleMode.TEXTUAL,
+        fontColor: $r('app.color.ag_accent'),
         action: () => {
           this.openSourceController.close();
         }
@@ -82,6 +84,7 @@ export default struct SettingsContent {
     })
   })
   aboutController: CustomDialogController = new CustomDialogController({
+    backgroundColor: $r('app.color.ag_sheet'),
     builder: CustomContentDialog({
       primaryTitle: $r('app.string.about_me'),
       contentBuilder: () => {
@@ -90,6 +93,7 @@ export default struct SettingsContent {
       buttons: [{
         value: $r('app.string.SettingComplete_label'),
         buttonStyle: ButtonStyleMode.TEXTUAL,
+        fontColor: $r('app.color.ag_accent'),
         action: () => {
           this.aboutController.close();
         }
@@ -97,6 +101,7 @@ export default struct SettingsContent {
     })
   })
   colorController: CustomDialogController = new CustomDialogController({
+    backgroundColor: $r('app.color.ag_sheet'),
     builder: CustomContentDialog({
       primaryTitle: $r('app.string.setting_background_color'),
       contentBuilder: () => {
@@ -105,6 +110,7 @@ export default struct SettingsContent {
       buttons: [{
         value: $r('app.string.SettingComplete_label'),
         buttonStyle: ButtonStyleMode.TEXTUAL,
+        fontColor: $r('app.color.ag_accent'),
         action: () => {
           this.applyColorInput();
           this.colorController.close();
@@ -150,7 +156,7 @@ export default struct SettingsContent {
   @Builder
   private buildTerminalFontFamily() {
     Select(this.buildFontFamilyOptions())
-      .width(240)
+      .width(152)
       .value(this.terminalFontFamily)
       .onSelect((_i, value) => AppStorage.setOrCreate(appOption.terminalFontFamily, value))
   }
@@ -205,13 +211,13 @@ export default struct SettingsContent {
       .height(28)
       .borderRadius(14)
       .backgroundColor(this.termBackgroundColor)
-      .border({ width: 1, color: $r('sys.color.icon_tertiary') })
+      .border({ width: 1, color: $r('app.color.ag_line') })
   }
 
   @Builder
   private buildColorPicker() {
-    Column() {
-      Flex({ wrap: FlexWrap.Wrap }) {
+    Column({ space: 12 }) {
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
         ForEach(this.presetColors, (color: string) => {
           Row()
             .width(36)
@@ -222,8 +228,9 @@ export default struct SettingsContent {
             .border({
               width: this.termBackgroundColor === color ? 3 : 1,
               color: this.termBackgroundColor === color ?
-                $r('sys.color.interactive_active') : $r('sys.color.icon_tertiary')
+                $r('app.color.ag_accent') : $r('app.color.ag_line')
             })
+            .clickEffect(StudioMotion.PRESS_ICON)
             .onClick(() => {
               AppStorage.setOrCreate(appOption.terminalBackgroundColor, color)
               this.colorInput = color
@@ -231,7 +238,11 @@ export default struct SettingsContent {
         }, (color: string) => color)
       }
       TextInput({ text: this.colorInput, placeholder: '#000000' })
-        .margin({ top: 12 })
+        .height(44)
+        .fontColor($r('app.color.ag_ink'))
+        .placeholderColor($r('app.color.ag_quiet'))
+        .backgroundColor($r('app.color.ag_canvas'))
+        .border({ width: 1, color: $r('app.color.ag_line'), radius: 12 })
         .onChange((value: string) => {
           this.colorInput = value
         })
@@ -261,7 +272,7 @@ export default struct SettingsContent {
   private buildBackgroundBlurSlider() {
     Row() {
       Slider({ value: this.termBackgroundBlur, min: 0, max: 40, step: 1 })
-        .width(160)
+        .width(128)
         .onChange((value: number, mode: SliderChangeMode) => {
           // 拖动结束/点击时才写入，避免拖动过程中频繁刷写偏好与 WebView
           if (mode !== SliderChangeMode.Moving) {
@@ -270,7 +281,7 @@ export default struct SettingsContent {
         })
       Text(`${this.termBackgroundBlur}px`)
         .fontSize($r('sys.float.Body_M'))
-        .fontColor($r('sys.color.font_tertiary'))
+        .fontColor($r('app.color.ag_muted'))
         .textAlign(TextAlign.End)
         .width(44)
         .margin({ left: 8 })
@@ -283,15 +294,6 @@ export default struct SettingsContent {
         .attributeModifier(this.immersiveButton)
       .onClick(() => {
         this.pickUserFont()
-      })
-  }
-
-  @Builder
-  private setRunningInBackground() {
-    Checkbox()
-      .select(this.runningInBackground)
-      .onChange((value: boolean) => {
-        AppStorage.setOrCreate(appOption.runningInBackground, value)
       })
   }
 
@@ -330,7 +332,12 @@ export default struct SettingsContent {
   @Builder
   private buildVncPort() {
     TextInput({ text: this.vncPort.toString(), placeholder: '5900' })
-      .width(80)
+      .width(84)
+      .height(38)
+      .fontColor($r('app.color.ag_ink'))
+      .placeholderColor($r('app.color.ag_quiet'))
+      .backgroundColor($r('app.color.ag_canvas'))
+      .border({ width: 1, color: $r('app.color.ag_line'), radius: 10 })
       .type(InputType.Number)
       .onChange((value) => {
         const port = value ? parseInt(value) : 5900
@@ -351,8 +358,9 @@ export default struct SettingsContent {
     Column() {
       Scroll() {
         Column() {
+          Column() {
 
-          BlockTitle({ content: $r("app.string.setting_block_display") })
+            BlockTitle({ content: $r("app.string.setting_block_display") })
           Column() {
             SettingItem({
               title: $r('app.string.setting_keep_screen_on'),
@@ -396,7 +404,7 @@ export default struct SettingsContent {
               Row() {
                 Text(font.name)
                   .fontSize($r('sys.float.Body_L'))
-                  .fontColor($r('sys.color.font_secondary'))
+                  .fontColor($r('app.color.ag_ink'))
                   .layoutWeight(1)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -514,15 +522,6 @@ export default struct SettingsContent {
           BlockTitle({ content: $r('app.string.setting_running') })
           Column() {
             SettingItem({
-              title: $r('app.string.force_run_in_background'),
-              subTitle: $r('app.string.force_background_desc'),
-              content: () => {
-                this.setRunningInBackground()
-              }
-            }).onClick(() => {
-              AppStorage.setOrCreate(appOption.runningInBackground, !this.runningInBackground)
-            })
-            SettingItem({
               title: $r('app.string.display_status_bar'),
               subTitle: $r('app.string.guest_status_bar_desc'),
               content: () => {
@@ -601,15 +600,21 @@ export default struct SettingsContent {
           }
           .attributeModifier(this.blockStyle)
         }
-        .margin(10)
+        .width('100%')
+        .constraintSize({ maxWidth: 680 })
+        .padding({ left: 16, right: 16, top: 8, bottom: this.safeBottom + 28 })
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Center)
       }
       .scrollable(ScrollDirection.Vertical)
       .scrollBar(BarState.Auto)
       .scrollBarWidth(1)
       .layoutWeight(1)
       .align(Alignment.Top)
-      .padding({ bottom: 50 })
     }
+    .width('100%')
+    .height('100%')
   }
 
   @Builder
@@ -619,20 +624,32 @@ export default struct SettingsContent {
 
   @Builder
   buildAboutMe() {
-    Column() {
-
+    Column({ space: 6 }) {
       Image($r('app.media.startIcon'))
-        .width(50)
+        .width(56)
+        .height(56)
+        .borderRadius(14)
+        .border({ width: 1, color: $r('app.color.ag_line'), radius: 14 })
+        .margin({ bottom: 4 })
 
-      Text($r('app.string.app_name'))
-        .margin({ top: 10 })
+      Text($r('app.string.app_title'))
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.ag_ink'))
 
-      Text(`${this.bundleInfo?.versionName}(${this.bundleInfo?.versionCode})`)
+      Text(`${this.bundleInfo?.versionName ?? ''}(${this.bundleInfo?.versionCode ?? this.versionCode})`)
         .fontSize(14)
-        .fontColor('#ccc')
-        .margin({ top: 5 })
+        .fontColor($r('app.color.ag_muted'))
+
+      Text($r('app.string.based_on_hish'))
+        .fontSize(12)
+        .fontColor($r('app.color.ag_quiet'))
+        .textAlign(TextAlign.Center)
+        .margin({ top: 4 })
     }
     .width('100%')
+    .alignItems(HorizontalAlign.Center)
+    .padding({ top: 6, bottom: 6 })
   }
 
   private async toWebBrowser(url: string): Promise<void> {
@@ -806,20 +823,6 @@ export default struct SettingsContent {
     } catch (e) {
       hilog.warn(DOMAIN, 'SettingsContent', 'remove background image failed: %{public}s', JSON.stringify(e))
     }
-  }
-
-  async saveRunningInBackground() {
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    if (this.runningInBackground) {
-      const success = await backgroundRunningManager.grantLocationPermission(context)
-      if (!success) {
-        this.getUIContext().getPromptAction().showToast({
-          message: $r('app.string.failed_to_force_background'),
-          duration: 5000
-        })
-      }
-    }
-    await savePreference(appOption.runningInBackground, this.runningInBackground, this.getUIContext())
   }
 
   async saveDisplayStatusBar() {

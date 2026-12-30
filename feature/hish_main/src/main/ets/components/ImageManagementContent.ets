@@ -846,8 +846,9 @@ export default struct ImageManagementContent {
       // 格式优化按钮 - 绿色推荐
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         Row({ space: 8 }) {
-          Text('🚀')
+          SymbolGlyph($r('sys.symbol.hammer_fill'))
             .fontSize(18)
+            .fontColor(['#FFFFFF'])
           Column() {
             Text($r('app.string.optimize_mode_optimize'))
               .fontSize(14)
@@ -876,8 +877,9 @@ export default struct ImageManagementContent {
       // 整理碎片按钮 - 蓝色
       Button({ type: ButtonType.Normal, stateEffect: true }) {
         Row({ space: 8 }) {
-          Text('🧹')
+          SymbolGlyph($r('sys.symbol.square_grid_2x2'))
             .fontSize(18)
+            .fontColor(['#FFFFFF'])
           Column() {
             Text($r('app.string.optimize_mode_sparse'))
               .fontSize(14)

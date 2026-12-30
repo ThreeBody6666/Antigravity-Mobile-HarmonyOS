@@ -52,6 +52,7 @@ class SharedFolderController {
 
 @Component
 export struct SharedFolderContent {
+  @Prop withinNavigation: boolean = false
   @Require @Prop host: string
   @Require @Prop guest: string
   @State files: Entry[] = []
@@ -336,8 +337,9 @@ export struct SharedFolderContent {
     Column() {
       // 路径栏增强
       Row() {
-        BackButton()
-          .padding({ left: 15 })
+        if (!this.withinNavigation) {
+          BackButton().padding({ left: 15 })
+        }
 
         SymbolGlyph($r('sys.symbol.externaldrive_fill'))
           .fontSize(24)

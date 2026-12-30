@@ -1,4 +1,4 @@
-import { AbilityConstant, ConfigurationConstant, UIAbility, Want, bundleManager } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want, bundleManager } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window, KeyboardAvoidMode, PromptAction, UIContext } from '@kit.ArkUI';
 import common from '@ohos.app.ability.common';
@@ -8,10 +8,12 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import napi from 'libhish_main.so';
 import appOption, { CursorShape, UserFont } from '../model/appOption'
 import { startVm } from '../lib/startVm';
+import { registerOfficialBoot, clearOfficialBoot } from '../lib/OfficialGuest';
+import { SerialConsole } from '../lib/SerialConsole';
+import { LOCAL_ACP_ASSET, LOCAL_ACP_DIRECTORY } from '../lib/LocalAcpPaths';
 import { defaultEmulator, defaultRootfs, Emulator, RootFilesystem } from '../model/Emulator';
 import { util } from '@kit.ArkTS';
 import { fileUri, picker } from '@kit.CoreFileKit';
-import { backgroundRunningManager } from '../lib/backgroundRunningManager';
 
 const DOMAIN = 0x0000;
 
@@ -42,13 +44,25 @@ function getFreeVncPort(min: number, max: number): number | undefined {
 }
 
 export default class EntryAbility extends UIAbility {
+  private emulatorStartPromise: Promise<StartResult> | undefined = undefined;
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
+    this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
   }
 
   onDestroy(): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
+  }
+
+  onConfigurationUpdate(newConfig: Configuration): void {
+    this.publishSystemColorMode(newConfig.colorMode);
+  }
+
+  private publishSystemColorMode(mode: ConfigurationConstant.ColorMode | undefined): void {
+    if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK || mode === ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT) {
+      AppStorage.setOrCreate<number>('agSystemColorMode', mode);
+    }
   }
 
   async onWindowStageCreate(windowStage: window.WindowStage): Promise<void> {
@@ -61,10 +75,14 @@ export default class EntryAbility extends UIAbility {
 
     const appContext = this.context.getApplicationContext();
 
-    await this.loadPreferences(appContext);
+    const temporaryStartEmulator = await this.loadPreferences(appContext);
 
-    await this.extractKernelAndRootFilesystem(appContext);
+    await this.prepareForSharedFolder(appContext);
+    registerOfficialBoot(async (): Promise<void> => {
+      await this.startEmulator(appContext);
+    });
 
+    this.publishSystemColorMode(this.context.config.colorMode);
     windowStage.loadContent('pages/Index', async (err) => {
       if (err.code) {
         hilog.error(DOMAIN, 'testTag', 'Failed to load the content. Cause: %{public}s', JSON.stringify(err));
@@ -74,6 +92,11 @@ export default class EntryAbility extends UIAbility {
 
       const mainWindow = windowStage.getMainWindowSync();
       const uiContext = mainWindow.getUIContext();
+      try {
+        await mainWindow.setWindowLayoutFullScreen(true);
+      } catch (fullErr) {
+        hilog.warn(DOMAIN, 'testTag', 'setWindowLayoutFullScreen failed: %{public}s', JSON.stringify(fullErr));
+      }
       uiContext.setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
       mainWindow.setWindowKeepScreenOn(AppStorage.get(appOption.keepScreenOn) as boolean);
 
@@ -85,37 +108,101 @@ export default class EntryAbility extends UIAbility {
         mainWindow.setWindowDecorHeight(48);
       }
 
-      await this.prepareForSharedFolder(appContext)
-      const result = this.startDefaultEmulator()
-
-      this.promptRootVdaMessage(uiContext)
-      this.promptPortUsedMessage(uiContext, result.portsSkipped)
-      this.promptVmStartFailedMessage(uiContext, result.vmStarted)
-      this.startRunInBackground(uiContext)
+      if (temporaryStartEmulator) {
+        void this.startTemporaryEmulator(appContext, uiContext, temporaryStartEmulator).catch((error: Error) => {
+          this.handleTemporaryStartFailure(uiContext, error);
+        });
+      }
     });
   }
 
-  async prepareForSharedFolder(appContext: common.ApplicationContext) {
+  private async startEmulator(appContext: common.ApplicationContext, emulatorId?: string): Promise<StartResult> {
+    const emulatorToStart = this.getEmulatorToStart(emulatorId);
+    if (AppStorage.get<string>(appOption.currentEmulatorStatus) === 'RUNNING') {
+      return { portsSkipped: [], vmStarted: true };
+    }
 
-    const sharedGuest = '/mnt/share'
+    if (!this.emulatorStartPromise) {
+      this.emulatorStartPromise = (async (): Promise<StartResult> => {
+        await this.extractKernelAndRootFilesystem(appContext);
+        // 首页直接准备运行时也先绑定串口，不依赖终端页面加载或原生历史缓存。
+        await SerialConsole.connect();
+        const started = this.startDefaultEmulator(emulatorToStart.id);
+        if (!started.vmStarted) throw new Error('本机 Linux 启动失败，可在工作区的高级诊断中查看。');
+        return started;
+      })();
+    }
 
-    const documentViewPicker = new picker.DocumentViewPicker()
-    let documentSaveResult = await documentViewPicker.save({ pickerMode: picker.DocumentPickerMode.DOWNLOAD })
-    const sharedHost = new fileUri.FileUri(documentSaveResult[0]).path + '/'
-
-    //  曾经使用 oldSharedHost 作为共享文件夹，现将内容迁移到新的 sharedHost
-    const oldSharedHost = appContext.filesDir + '/' + 'share'
-    await this.moveToNewSharedFolder(oldSharedHost, sharedHost);
-
-    AppStorage.setOrCreate(appOption.sharedHost, sharedHost)
-    AppStorage.setOrCreate(appOption.sharedGuest, sharedGuest)
+    const pendingStart = this.emulatorStartPromise;
+    try {
+      return await pendingStart;
+    } finally {
+      if (this.emulatorStartPromise === pendingStart) this.emulatorStartPromise = undefined;
+    }
   }
 
-  private startDefaultEmulator(): StartResult {
+  private async startTemporaryEmulator(appContext: common.ApplicationContext, uiContext: UIContext,
+    emulatorId: string): Promise<void> {
+    try {
+      const started = await this.startEmulator(appContext, emulatorId);
+      this.promptPortUsedMessage(uiContext, started.portsSkipped);
+      this.promptRootVdaMessage(uiContext, emulatorId);
+    } finally {
+      AppStorage.set(appOption.temporaryStartEmulator, undefined);
+    }
+  }
+
+  private handleTemporaryStartFailure(uiContext: UIContext, error: Error): void {
+    AppStorage.set(appOption.currentRunningEmulator, undefined);
+    AppStorage.setOrCreate(appOption.currentEmulatorStatus, 'ABNORMAL');
+    const message = error.message || '本机 Linux 启动失败，请检查虚拟机配置。';
+    hilog.error(DOMAIN, 'testTag', 'Explicit Linux start failed: %{public}s', message);
+    try {
+      uiContext.getPromptAction().showToast({ message, duration: 8000 });
+    } catch (promptError) {
+      hilog.error(DOMAIN, 'testTag', 'Could not show Linux start failure: %{public}s', JSON.stringify(promptError));
+    }
+  }
+
+  private async prepareForSharedFolder(appContext: common.ApplicationContext): Promise<void> {
+    const host = appContext.filesDir + '/ag-workspace';
+    if (!fs.accessSync(host, fs.AccessModeType.EXIST)) fs.mkdirSync(host);
+    AppStorage.setOrCreate(appOption.sharedHost, host);
+    AppStorage.setOrCreate(appOption.sharedGuest, '/mnt/share');
+  }
+
+  private installLocalAcpBridge(appContext: common.ApplicationContext, vmBaseDir: string): void {
+    const agentDir = vmBaseDir + LOCAL_ACP_DIRECTORY;
+    const assets: string[] = [LOCAL_ACP_ASSET, 'studio-runtime.sh', 'studio-account.py', 'studio-bootstrap.sh'];
+    try {
+      if (!fs.accessSync(agentDir, fs.AccessModeType.EXIST)) {
+        fs.mkdirSync(agentDir);
+      }
+      for (const asset of assets) {
+      const path = agentDir + '/' + asset;
+      const pendingPath = path + '.tmp';
+      const content = appContext.resourceManager.getRawFileContentSync('agent/' + asset);
+      const fd = fs.openSync(pendingPath, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      try {
+        if (fs.writeSync(fd.fd, content.slice().buffer) !== content.byteLength) {
+          throw new Error('Incomplete ACP bridge write');
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(pendingPath, path);
+      }
+    } catch (_error) {
+      hilog.error(DOMAIN, 'local-acp', 'Could not prepare bundled guest bridge');
+      throw new Error('官方运行时助手准备失败。');
+    }
+  }
+
+  private startDefaultEmulator(emulatorId?: string): StartResult {
 
     const appTempDir = AppStorage.get(appOption.appTempDir)!!
 
-    const emulatorToStart = this.getEmulatorToStart();
+    const emulatorToStart = this.getEmulatorToStart(emulatorId);
 
     const cpuCount = emulatorToStart.cpu;
     const memSize = emulatorToStart.memory;
@@ -180,15 +267,15 @@ export default class EntryAbility extends UIAbility {
     return { portsSkipped: portUsed, vmStarted }
   }
 
-  private getEmulatorToStart() {
-    const temporaryStart: string | undefined = AppStorage.get(appOption.temporaryStartEmulator) as string;
-    const defaultStart: string | undefined = temporaryStart || AppStorage.get(appOption.defaultStartEmulator) as string;
+  private getEmulatorToStart(emulatorId?: string): Emulator {
+    const defaultStart: string | undefined = emulatorId || AppStorage.get(appOption.defaultStartEmulator) as string;
     const emulators = AppStorage.get(appOption.emulators) as Emulator[];
-    const emulatorToStart = emulators.find(it => it.id === defaultStart)!!;
+    const emulatorToStart = emulators.find(it => it.id === defaultStart);
+    if (!emulatorToStart) throw new Error('选定的虚拟机配置不存在，请在虚拟机管理中重新选择。');
     return emulatorToStart;
   }
 
-  private async loadPreferences(appContext: common.ApplicationContext) {
+  private async loadPreferences(appContext: common.ApplicationContext): Promise<string | undefined> {
 
     const appTempDir: string = appContext.tempDir;
     const appFilesDir: string = appContext.filesDir;
@@ -205,9 +292,6 @@ export default class EntryAbility extends UIAbility {
     const appPref: preference.Preferences = await preference.getPreferences(appContext, appOption.preferenceName);
 
     const temporaryStart = await this.getAndClearTemporaryStartEmulator(appPref)
-    if (temporaryStart) {
-      AppStorage.setOrCreate(appOption.temporaryStartEmulator, temporaryStart)
-    }
 
     const keepScreenOn = await appPref.get(appOption.keepScreenOn, false) as boolean;
     AppStorage.setOrCreate(appOption.keepScreenOn, keepScreenOn);
@@ -255,6 +339,8 @@ export default class EntryAbility extends UIAbility {
       JSON.parse(await appPref.get(appOption.rootFilesystems,
         JSON.stringify([defaultRootfs])) as string) as RootFilesystem[]
     AppStorage.setOrCreate(appOption.rootFilesystems, rootFilesystems)
+
+    return temporaryStart;
   }
 
   private async extractKernelAndRootFilesystem(appContext: common.ApplicationContext): Promise<void> {
@@ -285,9 +371,10 @@ export default class EntryAbility extends UIAbility {
     const forceOverride = lastResourceVersion === undefined
       || lastResourceVersion !== bundleInfo.versionCode
       || bundleInfo.name.startsWith('dev.hackeris')
-    this.extractVmResourceFile(appContext, 'vm/rootfs_aarch64.qcow2', 'roots/rootfs_aarch64.qcow2', forceOverride);
+    this.extractVmResourceFile(appContext, 'vm/rootfs_aarch64.qcow2', 'roots/rootfs_aarch64.qcow2', false);
     this.extractVmResourceFile(appContext, 'vm/kernel_aarch64', 'vm/kernel_aarch64', forceOverride);
     this.extractVmResourceFile(appContext, 'vm/efi-virtio.rom', 'vm/efi-virtio.rom', forceOverride);
+    this.installLocalAcpBridge(appContext, vmBaseDir);
 
     // 确保 keymaps 目录存在
     const keymapsDir = vmBaseDir + '/keymaps';
@@ -343,39 +430,16 @@ export default class EntryAbility extends UIAbility {
   }
 
   onWindowStageDestroy(): void {
+    clearOfficialBoot();
     // Main window is destroyed, release UI related resources
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
   }
 
-  async onForeground() {
-    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
-
-    const runningInBackground = AppStorage.get(appOption.runningInBackground) as boolean || false
-    if (runningInBackground) {
-      await backgroundRunningManager.stopBackground(this.context)
-    }
-  }
-
-  async onBackground() {
-    // Ability has back to background
-    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
-    const runningInBackground = AppStorage.get(appOption.runningInBackground) as boolean || false
-    if (runningInBackground) {
-      const success = await backgroundRunningManager.startBackground(this.context)
-      if (!success) {
-        const window = AppStorage.get('mainWindow')!! as window.Window
-        window.getUIContext().getPromptAction().showToast({
-          message: $r('app.string.failed_to_force_background'),
-          duration: 3000
-        })
-      }
-    }
-  }
 
   private async getAndClearTemporaryStartEmulator(appPref: preference.Preferences) {
     const temporaryStart = await appPref.get(appOption.temporaryStartEmulator, undefined) as string | undefined;
     appPref.deleteSync(appOption.temporaryStartEmulator);
-    appPref.flush();
+    await appPref.flush();
     return temporaryStart;
   }
 
@@ -422,8 +486,8 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  private promptRootVdaMessage(uiContext: UIContext) {
-    const emulatorToStart = this.getEmulatorToStart();
+  private promptRootVdaMessage(uiContext: UIContext, emulatorId?: string) {
+    const emulatorToStart = this.getEmulatorToStart(emulatorId);
     if (emulatorToStart.rootVda
       && emulatorToStart.rootVda.startsWith('/dev/vda')) {
       try {
@@ -463,17 +527,4 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  private async startRunInBackground(uiContext: UIContext) {
-    try {
-      const runInBackground = AppStorage.get(appOption.runningInBackground) as boolean
-      if (runInBackground) {
-        await backgroundRunningManager.grantLocationPermission(uiContext.getHostContext() as common.UIAbilityContext)
-      }
-    } catch (e) {
-      uiContext.getPromptAction().showToast({
-        message: $r('app.string.failed_to_force_background'),
-        duration: 3000
-      })
-    }
-  }
 }

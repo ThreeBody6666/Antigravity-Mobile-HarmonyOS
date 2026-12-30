@@ -19,6 +19,7 @@ interface QGAArguments {
   path?: string
   arg?: string[]
   'capture-output'?: boolean
+  'input-data'?: string
   pid?: number
   signal?: number
 }
@@ -77,7 +78,8 @@ export interface QGAVcpuInfo {
 
 export interface QGAExecStatus {
   exited: boolean
-  'exit-code'?: number
+  // QEMU QAPI GuestExecStatus uses `exitcode` (no dash); `signal` only appears on abnormal termination.
+  exitcode?: number
   signal?: number
   'out-data'?: string
   'err-data'?: string
@@ -143,7 +145,7 @@ export class QemuAgent {
 
       // [修复] 监听错误事件
       this.client.on('error', (err: Error): void => {
-        hilog.error(DOMAIN, 'QemuAgent', 'Socket 错误: %{public}s', JSON.stringify(err))
+        hilog.error(DOMAIN, 'QemuAgent', 'QGA Socket 错误')
         this.isConnected = false
       })
 
@@ -271,7 +273,6 @@ export class QemuAgent {
                 if (braceIndex > 0) {
                   line = line.substring(braceIndex)
                 } else if (braceIndex === -1) {
-                  // hilog.warn(DOMAIN, 'QemuAgent', '收到非 JSON 数据 (可能为引导符): %{public}s', line) // Original line
                   continue
                 }
 
@@ -279,19 +280,18 @@ export class QemuAgent {
 
                 // 检查响应 ID 是否匹配（如果响应包含 ID）
                 if (result.id !== undefined && result.id !== currentId) {
-                  // hilog.warn(DOMAIN, 'QemuAgent', '收到过时响应: 期望 %{public}d, 收到 %{public}d (内容: %{public}s)', currentId, result.id, line) // Original line
                   hilog.warn(DOMAIN, 'QemuAgent', '收到过时响应: 期望 %{public}d, 收到 %{public}d', currentId, result.id)
                   continue  // 跳过不匹配的响应
                 }
 
                 if (result.error) {
-                  hilog.error(DOMAIN, 'QemuAgent', 'QGA 返回错误: %{public}s (命令: %{public}s)', JSON.stringify(result.error), command)
+                  hilog.error(DOMAIN, 'QemuAgent', 'QGA 返回错误 (命令: %{public}s)', command)
                   return null
                 }
 
                 return (result.return as T) || (new Object() as T)
               } catch (e) {
-                hilog.warn(DOMAIN, 'QemuAgent', 'JSON 解析失败: %{public}s (命令: %{public}s)', line, command)
+                hilog.warn(DOMAIN, 'QemuAgent', 'QGA 响应解析失败 (命令: %{public}s)', command)
                 continue
               }
             }
@@ -311,7 +311,7 @@ export class QemuAgent {
         release();
       }
     } catch (e) {
-      hilog.error(DOMAIN, 'QemuAgent', '执行命令异常: %{public}s (命令: %{public}s)', JSON.stringify(e), command)
+      hilog.error(DOMAIN, 'QemuAgent', '执行命令异常 (命令: %{public}s)', command)
       this.isConnected = false  // 标记连接已断开
       await this.disconnect() // [修复] 捕获异常时也断开连接
       return null
@@ -447,14 +447,17 @@ export class QemuAgent {
   /**
    * 在虚拟机内执行命令
    */
-  async exec(path: string, args?: string[]): Promise<number | null> {
-    const execArgs: QGAArguments = {
-      path: path,
-      'capture-output': true
+  async exec(path: string, args?: string[], input?: string): Promise<number | null> {
+    let encoded: string | undefined = undefined;
+    if (input !== undefined) {
+      if (path !== '/bin/sh' || !args || args.length !== 3 ||
+        args[0] !== '/run/antigravity-bridge/studio-runtime.sh' || args[1] !== 'code' ||
+        args[2].length !== 24 || /[^a-f0-9]/.test(args[2]) || input.length < 4 || input.length > 512 ||
+        /[^A-Za-z0-9_./+~=\-]/.test(input)) return null;
+      const bytes = util.TextEncoder.create().encodeInto(input);
+      try { encoded = new util.Base64Helper().encodeToStringSync(bytes); } finally { bytes.fill(0); }
     }
-    if (args) {
-      execArgs.arg = args
-    }
+    const execArgs: QGAArguments = { path, arg: args, 'capture-output': true, 'input-data': encoded };
     const result = await this.sendCommand<Record<string, number>>('guest-exec', execArgs)
     if (result && typeof result === 'object') {
       return result['pid'] || null
@@ -474,8 +477,8 @@ export class QemuAgent {
    * 执行命令并获取输出（便捷方法）
    * [优化] 增加超时清理逻辑，防止进程堆积
    */
-  async execAndGetOutput(path: string, args?: string[], timeoutMs: number = 5000): Promise<string | null> {
-    const pid = await this.exec(path, args)
+  async execAndGetOutput(path: string, args?: string[], timeoutMs: number = 5000, input?: string): Promise<string | null> {
+    const pid = await this.exec(path, args, input)
     if (!pid) return null
 
     // 等待命令执行完成
@@ -485,6 +488,14 @@ export class QemuAgent {
       const status = await this.execStatus(pid)
 
       if (status && status.exited) {
+        if (args && args[0] === '/run/antigravity-bridge/studio-runtime.sh') {
+          // A studio-runtime reply is only trusted on a clean, untruncated, signal-free exit 0.
+          const fields = status as Object as Record<string, Object>;
+          const code: number | undefined = status.exitcode !== undefined ? status.exitcode :
+            (fields['exit-code'] as number | undefined);
+          const truncated: boolean | undefined = fields['out-truncated'] as boolean | undefined;
+          if (code !== 0 || status.signal !== undefined || truncated === true) return null;
+        }
         const outData = (status as Object as Record<string, Object>)['out-data'] as string
         if (outData) {
           // Base64 解码
@@ -494,7 +505,7 @@ export class QemuAgent {
             const decoded = base64Helper.decodeSync(outData)
             return decoder.decodeToString(decoded)
           } catch (e) {
-            hilog.error(DOMAIN, 'QemuAgent', '解码输出失败: %{public}s', JSON.stringify(e))
+            hilog.error(DOMAIN, 'QemuAgent', 'QGA 输出解码失败')
           }
         }
         return ''

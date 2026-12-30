@@ -3,6 +3,9 @@ import { bundleManager } from '@kit.AbilityKit'
 import napi from 'libhish_main.so'
 import { defaultEmulator, PortMapping } from '../model/Emulator'
 import deviceInfo from '@ohos.deviceInfo'
+import appOption from '../model/appOption'
+
+import { LOCAL_ACP_ASSET, LOCAL_ACP_DIRECTORY, LOCAL_ACP_MOUNT, LOCAL_ACP_PORT, LOCAL_ACP_SOCKET } from './LocalAcpPaths'
 
 interface VmOptions {
   baseDir: string
@@ -42,7 +45,8 @@ function startVm(options: VmOptions): boolean {
   const network = ["-global", "virtio-net-pci.ctrl_guest_offloads=off", "-global", "virtio-net-pci.packed=on",
     "-device", "virtio-net-pci-non-transitional," +
     "netdev=eth0,csum=on,gso=on,guest_tso4=on,guest_tso6=on,guest_ecn=off,mrg_rxbuf=on,tx=bh",
-    '-netdev', "user,id=eth0" + options.portMapping.map(it => `,hostfwd=tcp::${it.host}-:${it.guest}`).join('')]
+    '-netdev', "user,id=eth0" + options.portMapping.filter((it: PortMapping): boolean =>
+      !(it.hostAddress === '127.0.0.1' && it.host === 18789 && it.guest === 18789)).map((it: PortMapping): string => `,hostfwd=tcp:${it.hostAddress ?? ''}:${it.host}-:${it.guest}`).join('')]
   const shared =
     ["-fsdev", "local,security_model=mapped-file,id=fsdev0,path=" + options.sharedFolder + sharedFolderOption,
     "-device", "virtio-9p-pci,id=fs0,fsdev=fsdev0,mount_tag=hostshare"]
@@ -69,6 +73,20 @@ function startVm(options: VmOptions): boolean {
     '-device', 'virtserialport,chardev=qga0,bus=virtio-serial0.0,name=org.qemu.guest_agent.0'
   ]
 
+  const tempDir = AppStorage.get<string>(appOption.appTempDir) ?? ''
+  const acpSocket = tempDir + LOCAL_ACP_SOCKET
+  const acpDir = options.baseDir + LOCAL_ACP_DIRECTORY
+  const localAcp: string[] = []
+  if (tempDir && fs.accessSync(acpDir + '/' + LOCAL_ACP_ASSET, fs.AccessModeType.EXIST)) {
+    if (fs.accessSync(acpSocket, fs.AccessModeType.EXIST)) {
+      fs.unlinkSync(acpSocket)
+    }
+    localAcp.push('-chardev', 'socket,path=' + acpSocket + ',server=on,wait=off,id=agy0',
+      '-device', 'virtserialport,chardev=agy0,bus=virtio-serial0.0,name=' + LOCAL_ACP_PORT,
+      '-fsdev', 'local,security_model=mapped-file,id=agy_assets,readonly,path=' + acpDir,
+      '-device', 'virtio-9p-pci,id=agy_disk,fsdev=agy_assets,mount_tag=' + LOCAL_ACP_MOUNT)
+  }
+
   const sharedUserFolder = deviceInfo.deviceType !== '2in1' ? [] :
     ["-fsdev", "local,security_model=mapped-file,id=fsdev1,path=/storage/Users/currentUser", "-device",
       "virtio-9p-pci,id=fs1,fsdev=fsdev1,mount_tag=usershare"]
@@ -92,6 +110,7 @@ function startVm(options: VmOptions): boolean {
     ...kernelParam,
     ...monitor,
     ...qga,
+    ...localAcp,
     ...vnc,
     ...sharedUserFolder
   ]
@@ -113,7 +132,7 @@ function startVm(options: VmOptions): boolean {
   // 其余包名（源码构建/开发版 dev.hackeris.hish 等）启用 JIT
   const appBundleName: string = bundleManager.getBundleInfoForSelfSync(
     bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).name;
-  const supportJit: boolean = appBundleName !== 'app.hackeris.hish';
+  const supportJit: boolean = appBundleName !== 'app.hackeris.hish' && deviceInfo.deviceType !== 'phone';
 
   const started: boolean = napi.startVM({
     argsLines: args.join('\n'),

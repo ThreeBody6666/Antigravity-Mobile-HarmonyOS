@@ -1,8 +1,8 @@
 {
   "string": [
-    {"name": "module_desc","value": "HiSH, Run Linux Shell on HarmonyOS"},
-    {"name": "EntryAbility_desc","value": "HiSH, Run Linux Shell on HarmonyOS"},
-    {"name": "EntryAbility_label","value": "HiSH Dev"},
+    {"name": "module_desc","value": "本机 Antigravity 智能体（HarmonyOS）"},
+    {"name": "EntryAbility_desc","value": "在设备内的 Linux 中运行官方 CLI 与自有模型"},
+    {"name": "EntryAbility_label","value": "Antigravity"},
     {"name": "location_reason","value": "Keep background running requires location permission"}
   ]
 }

@@ -3,19 +3,35 @@ export interface VirtualKeyMetrics {
   padding: number
   height: number
   width: number
+  actionWidth: number
+  actionFontSize: number
+  rowMargin: number
+  expandWidth: number
   fontSize: number
   radius: number
 }
 
-export function getVirtualKeyMetrics(deviceType: string): VirtualKeyMetrics {
-  const isPhone = deviceType === 'phone'
+export function getVirtualKeyMetrics(availableWidth: number): VirtualKeyMetrics {
+  const safeWidth = Number.isFinite(availableWidth) && availableWidth > 0 ? availableWidth : 360
+  const compact = safeWidth < 490
+  const margin = Math.min(compact ? 1 : 2, safeWidth / 64)
+  const rowMargin = Math.min(5, safeWidth / 32)
+  // 最密一排包含七个普通键和一个操作键，先扣除两侧留白及八个键的外边距。
+  const contentWidth = Math.max(0, safeWidth - rowMargin * 2 - margin * 16)
+  const layoutWidth = Math.max(0, contentWidth - Math.min(1, contentWidth / 4))
+  const actionWidth = Math.min(28, layoutWidth / 8)
+  const keyWidth = Math.floor(Math.min(60, Math.max(0, (layoutWidth - actionWidth) / 7)) * 10) / 10
   return {
-    margin: isPhone ? 1 : 2,
-    padding: isPhone ? 2 : 4,
+    margin: margin,
+    padding: Math.min(compact ? 2 : 4, keyWidth / 10),
     height: 28,
-    width: isPhone ? 42 : 60,
-    fontSize: isPhone ? 10 : 14,
-    radius: 5
+    width: keyWidth,
+    actionWidth: actionWidth,
+    actionFontSize: Math.min(compact ? 10 : 14, actionWidth / 3.6),
+    rowMargin: rowMargin,
+    expandWidth: Math.min(120, safeWidth),
+    fontSize: Math.min(compact ? 10 : 14, keyWidth / 3.6),
+    radius: Math.min(5, keyWidth / 4)
   }
 }
 

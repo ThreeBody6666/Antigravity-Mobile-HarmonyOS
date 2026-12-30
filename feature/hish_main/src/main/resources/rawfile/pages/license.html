@@ -6,38 +6,80 @@
    <meta name="viewport"
       content="height=device-height, initial-scale=1.0, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
    <style>
+      :root {
+         --bg: #F7F8FA;
+         --card: #FFFFFF;
+         --line: #E6E9F0;
+         --ink: #111318;
+         --muted: #5C6370;
+         --accent: #4B6BFF;
+      }
+
+      @media (prefers-color-scheme: dark) {
+         :root {
+            --bg: #0A0B0E;
+            --card: #14161D;
+            --line: #232734;
+            --ink: #F2F4F8;
+            --muted: #A1A8B8;
+            --accent: #7E9BFF;
+         }
+      }
+
       * {
          margin: 0;
          padding: 0;
-      }
-
-      .item {
-         padding: 5px;
-         width: 600px;
-         background-color: #222;
-      }
-
-      .item+.item {
-         margin: 5px 0;
-      }
-
-      .item>pre {
-         padding: 10px 0;
-         font-size: 12px;
+         box-sizing: border-box;
       }
 
       body {
-         background-color: #121212 !important;
-         color: #ffffff !important;
+         background-color: var(--bg);
+         color: var(--ink);
+         font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans", sans-serif;
+         padding: 10px;
+         line-height: 1.5;
+      }
+
+      .item {
+         padding: 12px 14px;
+         width: 100%;
+         background-color: var(--card);
+         border: 1px solid var(--line);
+         border-radius: 14px;
+      }
+
+      .item+.item {
+         margin-top: 10px;
+      }
+
+      .item>pre {
+         padding-top: 8px;
+         font-size: 12px;
+         color: var(--muted);
+         white-space: pre-wrap;
+         word-break: break-word;
+         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       }
 
       a {
-         color: #64B5F6
+         color: var(--accent);
+         font-weight: 600;
+         font-size: 14px;
+         text-decoration: none;
       }
    </style>
 </head>
 
 <body>
+   <div class="item">
+      <a href="https://github.com/harmoninux/HiSH">HiSH (HarmonyOS Linux Shell)</a>
+      <pre>Copyright (c) 2025 hackeris
+
+MIT License. This HarmonyOS adaptation is based on HiSH and reuses its QEMU N-API bridge, ArkTS terminal components, VM lifecycle, and UI modules.
+Project source: https://github.com/harmoninux/HiSH
+
+The full MIT license is included in the application's LICENSE file.</pre>
+   </div>
    <div class="item">
       <a href="https://gitlab.com/qemu-project/qemu">QEMU</a>
       <pre>The QEMU distribution includes both the QEMU emulator and

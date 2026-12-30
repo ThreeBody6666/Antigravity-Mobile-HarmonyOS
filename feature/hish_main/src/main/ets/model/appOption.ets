@@ -76,6 +76,40 @@ async function savePreference(key: string, value: object | string | boolean | nu
   await appPref.flush();
 }
 
+/** 将 ArkUI 颜色值转换为 WebView 可用的 CSS 颜色。 */
+function normalizeTerminalColor(value: string): string {
+  const input = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(input)) return input;
+  if (/^#[0-9a-fA-F]{8}$/.test(input)) {
+    // ArkUI 使用 #AARRGGBB，CSS 使用 #RRGGBBAA。
+    return '#' + input.substring(3, 9) + input.substring(1, 3);
+  }
+  return '#000000';
+}
+
+/** 根据 ArkUI 颜色值判断终端背景是否偏亮。 */
+function terminalColorIsLight(value: string): boolean {
+  const input = value.trim();
+  let redText = '';
+  let greenText = '';
+  let blueText = '';
+  if (/^#[0-9a-fA-F]{6}$/.test(input)) {
+    redText = input.substring(1, 3);
+    greenText = input.substring(3, 5);
+    blueText = input.substring(5, 7);
+  } else if (/^#[0-9a-fA-F]{8}$/.test(input)) {
+    redText = input.substring(3, 5);
+    greenText = input.substring(5, 7);
+    blueText = input.substring(7, 9);
+  } else {
+    return false;
+  }
+  const red = parseInt(redText, 16);
+  const green = parseInt(greenText, 16);
+  const blue = parseInt(blueText, 16);
+  return red * 299 + green * 587 + blue * 114 >= 154000;
+}
+
 export default appOption
 
-export { savePreference, CursorShape, UserFont, UserFontData }
+export { savePreference, CursorShape, UserFont, UserFontData, normalizeTerminalColor, terminalColorIsLight }

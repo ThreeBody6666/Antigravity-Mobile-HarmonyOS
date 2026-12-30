@@ -4,7 +4,10 @@ export struct BlockTitle {
 
   build() {
     Text(this.content)
-      .margin({ bottom: 10, left: 20 })
+      .fontSize(13)
+      .fontWeight(FontWeight.Medium)
+      .fontColor($r('app.color.ag_quiet'))
+      .margin({ top: 14, bottom: 8, left: 16 })
       .width('100%')
   }
 }
@@ -12,8 +15,10 @@ export struct BlockTitle {
 export class SettingBlockStyle implements AttributeModifier<ColumnAttribute> {
   applyNormalAttribute(instance: ColumnAttribute): void {
     instance.borderRadius(20)
-      .backgroundColor($r('app.color.setting_block_background'))
-      .margin({ bottom: 20 })
+      .backgroundColor($r('app.color.ag_sheet'))
+      .border({ width: 1, color: $r('app.color.ag_line'), radius: 20 })
+      .clip(true)
+      .margin({ bottom: 16 })
   }
 }
 
@@ -23,11 +28,12 @@ export struct ItemTitle {
   @Prop subTitle: string | Resource
 
   build() {
-    Column() {
-      Text(this.title).fontSize($r('sys.float.Body_L')).fontColor($r('sys.color.font_primary'))
-      Text(this.subTitle).fontSize($r('sys.float.Body_M')).fontColor($r('sys.color.font_tertiary'))
+    Column({ space: 2 }) {
+      Text(this.title).fontSize($r('sys.float.Body_L')).fontColor($r('app.color.ag_ink'))
+      Text(this.subTitle).fontSize($r('sys.float.Body_M')).fontColor($r('app.color.ag_muted'))
     }
-    .flexGrow(1)
+    .layoutWeight(1)
+    .margin({ right: 8 })
     .alignItems(HorizontalAlign.Start)
   }
 }
@@ -40,7 +46,6 @@ export struct SettingItem {
   @BuilderParam content?: () => void
 
   build() {
-
     Row() {
       ItemTitle({
         title: this.title,
@@ -52,15 +57,15 @@ export struct SettingItem {
       }
       if (this.icon) {
         SymbolGlyph(this.icon)
-          .fontColor([$r('sys.color.icon_secondary')])
-          .fontSize('24vp')
+          .fontColor([$r('app.color.ag_muted')])
+          .fontSize('22vp')
       }
     }
     .alignItems(VerticalAlign.Center)
     .width('100%')
-    .height(56)
+    .constraintSize({ minHeight: 56 })
     .clickEffect({ level: ClickEffectLevel.MIDDLE })
-    .padding({ left: $r('sys.float.padding_level6'), right: $r('sys.float.padding_level6') })
+    .padding({ left: 16, right: 16, top: 8, bottom: 8 })
   }
 }
 
@@ -75,21 +80,24 @@ export struct LinkItem {
     Row() {
       if (this.icon) {
         SymbolGlyph(this.icon)
-          .fontSize('24vp')
-          .margin({ right: $r('sys.float.padding_level8') })
-          .fontColor([$r('sys.color.icon_emphasize')])
+          .fontSize('20vp')
+          .margin({ right: 12 })
+          .fontColor([$r('app.color.ag_accent')])
       }
-      Column() {
-        Text(this.title).fontSize($r('sys.float.Body_L')).fontColor($r('sys.color.font_primary'))
-        Text(this.subTitle).fontSize($r('sys.float.Body_M')).fontColor($r('sys.color.font_tertiary'))
+      Column({ space: 2 }) {
+        Text(this.title).fontSize($r('sys.float.Body_L')).fontColor($r('app.color.ag_ink'))
+        if (this.subTitle) {
+          Text(this.subTitle).fontSize($r('sys.float.Body_M')).fontColor($r('app.color.ag_muted'))
+        }
       }
-      .flexGrow(1)
+      .layoutWeight(1)
+      .margin({ right: 8 })
       .alignItems(HorizontalAlign.Start)
 
       if (this.click) {
         SymbolGlyph($r('sys.symbol.chevron_right'))
-          .fontColor([$r('sys.color.icon_secondary')])
-          .fontSize('24vp')
+          .fontColor([$r('app.color.ag_quiet')])
+          .fontSize('18vp')
       }
     }
     .onClick(() => {
@@ -100,7 +108,7 @@ export struct LinkItem {
     .clickEffect({ level: ClickEffectLevel.MIDDLE })
     .alignItems(VerticalAlign.Center)
     .width('100%')
-    .height(56)
-    .padding({ left: $r('sys.float.padding_level6'), right: $r('sys.float.padding_level6') })
+    .constraintSize({ minHeight: 54 })
+    .padding({ left: 16, right: 16, top: 8, bottom: 8 })
   }
 }

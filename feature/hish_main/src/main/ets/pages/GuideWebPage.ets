@@ -40,14 +40,17 @@ export struct GuideWebPage {
         })
         .width('100%')
         .layoutWeight(1)
-        .backgroundColor($r('sys.color.black'))
+        .darkMode(WebDarkMode.Auto)
+        .backgroundColor($r('app.color.ag_canvas'))
         .onOverrideUrlLoading((r: WebResourceRequest) => {
           const url = r.getRequestUrl()
           this.toWebBrowser(url)
           return true
         })
     }
+    .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.ag_canvas'))
   }
 
   setTitle(title: string) {

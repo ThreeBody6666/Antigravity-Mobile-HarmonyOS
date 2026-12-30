@@ -1,136 +1,82 @@
-# HiSH
+# Antigravity Mobile (HarmonyOS)
 
-[GitHub](https://github.com/harmoninux/HiSH) | [GitCode](https://gitcode.com/realhackeris/HiSH) | [Gitee](https://gitee.com/hackeris/HiSH) | [中文](README.md)
+[简体中文](README.md) | [Changelog](CHANGELOG.md) | [Releases](https://github.com/ThreeBody6666/Antigravity-Mobile-HarmonyOS/releases)
 
-Run Linux Shell on HarmonyOS devices! Based on [qemu-ohos](https://github.com/harmoninux/qemu), both 2in1(PC), Tablet and Phone are supported.
+A native HarmonyOS (ArkTS / API 26+) mobile AI workbench built on top of the open-source [harmoninux/HiSH](https://github.com/harmoninux/HiSH) (MIT) local QEMU arm64 Linux runtime. It brings agent chat, local Google CLI (`agy acp`) bridging, isolated OpenAI-compatible model providers, extensible Skills/workflows, and a full local Linux terminal to HarmonyOS phones, foldables, and tablets.
 
-![On multiple devices](docs/images/devices.png)
+> **Disclaimer**: This is an independent, community-built open-source HarmonyOS client and is not officially affiliated with Google or Huawei. No credentials or API keys are bundled; users sign in with their own accounts or supply their own model API keys.
 
-## How to get
+## Screenshots
 
-You can try one of following methods to get HiSH:
+<table>
+  <tr>
+    <td align="center" width="32%">
+      <img src="docs/screenshots/phone-home-light.jpg" alt="Phone Light" width="260" /><br />
+      <sub>Phone · Porcelain Light</sub>
+    </td>
+    <td align="center" width="32%">
+      <img src="docs/screenshots/phone-home-dark.jpg" alt="Phone Dark" width="260" /><br />
+      <sub>Phone · Ink Dark</sub>
+    </td>
+    <td align="center" width="36%">
+      <img src="docs/screenshots/tablet-home-dark.jpg" alt="Tablet Dark" width="360" /><br />
+      <sub>Tablet · Lightweight Sidebar &amp; Centered Canvas</sub>
+    </td>
+  </tr>
+</table>
 
-- Install from [AppGallery](https://appgallery.huawei.com/app/detail?id=app.hackeris.hish) (JIT not supported, run slower)
-- Download hap from [Releases page](https://github.com/harmoninux/HiSH/releases) and signed by yourself, then install to your device or emulator (JIT suported, runs faster)
-- Build from source code in DevEco Studio, see [Build and install HAP](#build-hap) (JIT suported, runs faster)
+## Highlights
 
-## Core Features
+- **Native HarmonyOS Design & Multi-Device Immersion**:
+  - Porcelain-white light and ink-black dark themes with edge-to-edge full-screen immersive layout (`setWindowLayoutFullScreen` + system & navigation avoid areas).
+  - Adaptive layouts across phones (floating bottom tabs), foldables (automatic layout switch with preserved drafts & chat state), and tablets (lightweight sidebar + centered workspace).
+  - Native spring motion system for transitions, focus glow, streaming indicators, and touch feedback.
+- **Dual-Engine Agent Workbench**:
+  - **Official CLI Bridge**: Runs `agy acp` inside the local QEMU Ubuntu guest for authentication, usage inspection, and agent sessions.
+  - **OpenAI-Compatible Providers**: Isolated custom endpoints, API keys, streaming responses, and cancellation support.
+- **Skills, Extensions & Workflows**: Built-in and custom Skill catalog, category filters, and multi-step workflow builder.
+- **Local arm64 Linux Terminal**: Full QEMU-backed shell, shared folders, VM/rootfs management, and narrow-screen virtual keys inherited from HiSH.
 
-- Complete arm64 Linux kernel
-- Networking with port forwarding
-- Alpine Linux rootfs
-- Virtual Keys (Tab/Ctrl/Esc/Up/Down/Left/Right)
-- Shared Folder
-- JIT (Supported on Pad/2in1, not supported on Phone)
-- Image import（[Ubuntu24.04](https://github.com/harmoninux/linux-config/releases/download/rootfs-20251213/ubuntu-base-24.04.zip) / [Debian12](https://github.com/harmoninux/linux-config/releases/download/release-20251129-debian/debian12.zip)）
+## Prebuilt HAP
 
-# How to build
+Download the latest unsigned Debug HAP from [Releases](https://github.com/ThreeBody6666/Antigravity-Mobile-HarmonyOS/releases), sign it with DevEco Studio (or your debug certificate), and install it onto a HarmonyOS device or emulator.
 
-- HAP bundle
-- libqemu-system (optional)
-- Linux kernel (optional)
-- rootfs (optional)
+## Building from Source
 
-## Build HAP
+### Prerequisites
 
-- Download and install [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/)
-- Clone this repo to local
- - Run `git submodule update --init --recursive` in HiSH directory
-- Copy `build-profile.template.json5` to `build-profile.json5`
-- Download files and move to corresponding location as following (Notice: you should rename files as links)
-  - [feature/hish_main/libs.zip](https://github.com/harmoninux/qemu/releases/download/hish-20260110/libs.zip)(Extract to `feature/hish_main/libs`)
-  - [feature/hish_main/src/main/resources/rawfile/vm/kernel_aarch64](https://github.com/harmoninux/linux-config/releases/download/kernel-20260228/kernel_aarch64)
-  - [feature/hish_main/src/main/resources/rawfile/vm/rootfs_aarch64.qcow2](https://github.com/harmoninux/linux-config/releases/download/rootfs-20260117/rootfs_aarch64.qcow2)
-- Build project in DevEco Studio
-- Sign and run in your device or emulator. See [Running Your App on a Local Real Device](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/ide-run-device) | [Signing an App Not Associated with a Registered App](https://developer.huawei.com/consumer/en/doc/harmonyos-guides/ide-signing#section151231211105010)
+- [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/) (API 26+ HarmonyOS SDK / Command Line Tools)
+- Node.js 18+ and Python 3 (for automated regression tests)
 
-## Build libqemu-system (Optional)
+### External Binary Dependencies
 
-Build your own `libqemu-system-aarch64.so` for `feature/hish_main/libs` on Ubuntu (or WSL2 on Windows), for customizing `libqemu`
+Large VM binaries and native QEMU libraries are excluded from Git (exceeding GitHub's 100 MB file limit). Fetch them from upstream [harmoninux/HiSH](https://github.com/harmoninux/HiSH) releases:
 
-- Install dependencies
-```shell
-sudo apt install -y build-essential cmake curl wget unzip python3 libncurses-dev \
-		git flex bison bash make autoconf libcurl4-openssl-dev tcl \
-		gettext zip pigz meson
+1. Clone and initialize submodules:
+
+   ```bash
+   git clone https://github.com/ThreeBody6666/Antigravity-Mobile-HarmonyOS.git
+   cd Antigravity-Mobile-HarmonyOS
+   git submodule update --init --recursive
+   ```
+
+2. Copy `build-profile.template.json5` to `build-profile.json5` and configure signing / enable the `phone` module.
+3. Place the binary assets in their target paths:
+   - [`libs.zip`](https://github.com/harmoninux/qemu/releases/download/hish-20260110/libs.zip) → extract to `feature/hish_main/libs/`
+   - [`kernel_aarch64`](https://github.com/harmoninux/linux-config/releases/download/kernel-20260228/kernel_aarch64) → `feature/hish_main/src/main/resources/rawfile/vm/kernel_aarch64`
+   - [`rootfs_aarch64.qcow2`](https://github.com/harmoninux/linux-config/releases/download/rootfs-20260117/rootfs_aarch64.qcow2) → `feature/hish_main/src/main/resources/rawfile/vm/rootfs_aarch64.qcow2`
+
+### Run Tests & Build
+
+```bash
+# Run all regression test scripts
+for f in scripts/test-*.cjs; do node "$f"; done
+
+# Build the Debug HAP
+hvigorw assembleHap -p product=default -p module=phone@default --no-daemon
 ```
-- Download "Command Line Tools" for Linux from https://developer.huawei.com/consumer/cn/download/
-- Extract downloaded zip and set TOOL_HOME env variable to `command-line-tools` directory
-- Change current directory to `deps` and run `make`, for x86_64 emulator default
-  - For real devices(aarch64), you can run `make aarch64`
-  - For Phone devices where JIT is unavailable, run `make aarch64-tci` to build QEMU with the TCG interpreter (TCI), producing `libqemu-system-aarch64-tci.so`. This is slower than JIT, but does not require JIT support.
-```shell
-cd deps
-make
-```
-- See `*.so` files in `deps/output`
-```shell
-ls -lh output
-```
 
-## Build Linux Kernel (Optional)
+## Credits & License
 
-Build your own Linux kernel for HiSH, for customizing Linux kernel
-
-- Install dependencies
-```shell
-sudo apt install build-essential gcc bc bison flex libssl-dev \
- libncurses5-dev libelf-dev gcc-aarch64-linux-gnu \
- clang lld llvm make 
-```
-- Clone linux kernel source to local
-```shell
-git clone --depth=1 -b v6.12 https://github.com/torvalds/linux
-```
-- Download linux kernel build config
-```shell
-cd linux
-curl https://raw.githubusercontent.com/harmoninux/linux-config/refs/heads/master/arm64_virt > .config
-```
-- Build Linux kernel
-```shell
-export KCFLAGS='-march=armv8.5-a+crc+crypto+lse+rcpc+rng+sm4+sha3+dotprod+fp16 -mtune=neoverse-n1 -O2 -falign-functions=64 -fno-strict-aliasing -mllvm -vectorize-loops -mllvm -force-vector-width=2'
-env KCFLAGS="$KCFLAGS" make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 menuconfig
-env KCFLAGS="$KCFLAGS" make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1 LLVM_IAS=1 -j$(nproc)
-```
-- The kernel image is at `arch/arm64/boot/Image`, copy it to `feature/hish_main/src/main/resources/rawfile/vm/kernel_aarch64`
-
-## Build rootfs for Linux (Optional)
-
-Build your own rootfs for HiSH
-
-- Download and extract Alpine rootfs from [downloads | Alpine Linux](https://alpinelinux.org/downloads)
-```shell
-mkdir alpine
-tar xvf alpine-minirootfs-3.22.1-aarch64.tar.gz -C alpine
-```
-- Use `qemu-img` to create a `rootfs.img` file
-```shell
-qemu-img create -f raw rootfs.img 8G
-```
-- Make fs for `rootfs.img` file
-```shell
-mkfs.ext4 rootfs.img
-```
-- Mount `rootfs.img` as directory
-```shell
-sudo mkdir /mnt/rootfs
-sudo mount rootfs.img /mnt/rootfs
-```
-- Copy files of rootfs to `/mnt/rootfs`
-```shell
-sudo cp -r alpine/* /mnt/rootfs
-```
-- Unmount `/mnt/rootfs`
-```shell
-sudo umount /mnt/rootfs
-```
-- Convert raw img to qcow2 format
-```shell
-qemu-img convert -p -f raw -O qcow2 rootfs.img rootfs.qcow2
-```
-- Put `rootfs.qcow2` to `feature/hish_main/src/main/resources/rawfile/vm/rootfs_aarch64.qcow2`
-
-# Star History
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=harmoninux/hish&type=Date)](https://star-history.dera.page/#harmoninux/hish&Date)
+- Built on top of **[HiSH (harmoninux/HiSH)](https://github.com/harmoninux/HiSH)** (Copyright (c) 2025 hackeris, MIT License).
+- Released under the **[MIT License](LICENSE)**.

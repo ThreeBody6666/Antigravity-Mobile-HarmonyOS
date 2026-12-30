@@ -2,15 +2,15 @@
   "color": [
     {
       "name": "start_window_background",
-      "value": "#000000"
+      "value": "#F7F8FA"
     },
     {
       "name": "setting_block_background",
-      "value": "#0CFFFFFF"
+      "value": "#F5FFFFFF"
     },
     {
       "name": "setting_block_background_2",
-      "value": "#0DFFFFFF"
+      "value": "#EEF1F6"
     }
   ]
 }

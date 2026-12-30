@@ -186,11 +186,15 @@ window.onload = function () {
             return;
         }
 
+        // 原生偏好就绪后先同步背景，等待布局期间由透明页面露出 ArkUI 底色。
+        syncTerminalBackground();
+
         // Initial fit with a slight delay to ensure container is ready
         setTimeout(() => {
             // 0. Create terminal and open it
             try {
                 createTerminal();
+                syncTerminalBackground();
                 term.open(document.getElementById('terminal'));
                 setupImeGuard();
             } catch (e) {
@@ -279,12 +283,9 @@ window.onload = function () {
 
             // 5. Initialize and Start Shell
             try {
-                // Restore HiSH Startup Logo
+                // Antigravity Linux Shell startup banner
                 term.writeln(
-                    'HiSH is starting...\r\n\r\n' +
-                    '     |  | _)   __|  |  |\r\n' +
-                    '     __ |  | \\__ \\  __ |\r\n' +
-                    '    _| _| _| ____/ _| _|\r\n'
+                    'Antigravity Linux Shell is starting...\r\n'
                 );
 
                 // Notify native that we are ready
@@ -305,6 +306,16 @@ window.onload = function () {
     initialize();
 };
 
+function syncTerminalBackground() {
+    try {
+        if (window.native && native.getBackgroundColor) {
+            exports.setBackgroundColor(native.getBackgroundColor());
+        }
+    } catch (e) {
+        console.warn('Failed to sync terminal background', e);
+    }
+}
+
 function syncPrefs() {
     try {
         if (native.getFontSize) {
@@ -323,10 +334,7 @@ function syncPrefs() {
             const shape = native.getCursorShape();
             if (shape) exports.setCursorShape(shape); // Use our adapter logic
         }
-        if (native.getBackgroundColor) {
-            const bg = native.getBackgroundColor();
-            if (bg) exports.setBackgroundColor(bg);
-        }
+        syncTerminalBackground();
         if (native.getBackgroundImage) {
             const img = native.getBackgroundImage();
             if (img) exports.setBackgroundImage(img);
@@ -695,7 +703,33 @@ exports.setItalic = (enabled) => {
 
 exports.setBackgroundColor = (color) => {
     if (!color) return;
+    var match = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(String(color).trim());
+    if (!match) {
+        color = '#000000';
+        match = /^#([0-9a-f]{6})$/i.exec(color);
+    }
+    var red = parseInt(match[1].substring(0, 2), 16);
+    var green = parseInt(match[1].substring(2, 4), 16);
+    var blue = parseInt(match[1].substring(4, 6), 16);
+    var light = red * 299 + green * 587 + blue * 114 >= 154000;
+    var foreground = light ? '#17212B' : '#FFFFFF';
+    var selection = light ? 'rgba(23, 33, 43, 0.22)' : 'rgba(255, 255, 255, 0.34)';
     document.body.style.backgroundColor = color;
+    document.documentElement.style.backgroundColor = color;
+    document.body.style.color = foreground;
+    document.body.style.setProperty('--terminal-foreground', foreground);
+    document.body.style.setProperty('--terminal-selection', selection);
+    document.body.style.setProperty('--terminal-composition-background', color);
+    if (term) {
+        term.options.theme = Object.assign({}, term.options.theme, {
+            background: 'rgba(0, 0, 0, 0)',
+            foreground: foreground,
+            cursor: foreground,
+            cursorAccent: color,
+            selectionBackground: selection,
+            selectionInactiveBackground: selection
+        });
+    }
 };
 
 exports.setBackgroundImage = (dataUrl) => {

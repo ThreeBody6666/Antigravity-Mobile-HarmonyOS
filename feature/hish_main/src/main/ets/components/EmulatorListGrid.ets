@@ -13,6 +13,7 @@ import ImageManagementContent from './ImageManagementContent';
 import deviceInfo from '@ohos.deviceInfo';
 import preference from '@ohos.data.preferences';
 import stringToArrayBuffer from '../lib/stringToArrayBuffer';
+import { SerialConsole } from '../lib/SerialConsole';
 
 const DOMAIN = 0x0000;
 
@@ -269,14 +270,35 @@ export default struct EmulatorListGrid {
   }
 
   async gracefulShutdownAndWait() :Promise<void> {
-    return new Promise((resolve)=> {
-      napi.onShutdown(() => {
+    if (SerialConsole.isInputBusy()) {
+      this.getUIContext().getPromptAction().showToast({ message: '正在准备控制服务，请完成后再关机。' })
+      return
+    }
+    const inputEpoch = SerialConsole.inputEpoch()
+    let resolveShutdown: (() => void) | undefined = undefined
+    const shutdown = new Promise<void>((resolve) => { resolveShutdown = resolve })
+    let completed: boolean = false
+    let timer: number | undefined = undefined
+    let unsubscribe: (() => void) | undefined = undefined
+    try {
+      unsubscribe = await SerialConsole.subscribe((_data: ArrayBuffer): void => {}, (): void => {
         AppStorage.set(appOption.currentRunningEmulator, undefined)
-        resolve()
+        completed = true
+        if (resolveShutdown) resolveShutdown()
       })
-      const cmd = '\x1apoweroff\n'
-      napi.sendInput(stringToArrayBuffer(cmd))
-    })
+      timer = setTimeout((): void => { if (resolveShutdown) resolveShutdown() }, 30000)
+      if (!SerialConsole.sendUserInput(stringToArrayBuffer('\x1apoweroff\n'), inputEpoch)) {
+        if (!completed) this.getUIContext().getPromptAction().showToast({ message: '终端状态已变化，请稍后重试关机。' })
+        return
+      }
+      await shutdown
+      if (!completed) this.getUIContext().getPromptAction().showToast({ message: '尚未确认 Linux 已关闭，请在终端查看状态。' })
+    } catch (_error) {
+      this.getUIContext().getPromptAction().showToast({ message: '串口会话已结束，请重新打开应用。' })
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      if (unsubscribe) unsubscribe()
+    }
   }
 
   private askForDeleteEmulator(item: Emulator) {

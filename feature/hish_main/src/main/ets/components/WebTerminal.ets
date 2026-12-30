@@ -1,10 +1,11 @@
 import util from '@ohos.util';
 import { buffer } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import napi from 'libhish_main.so';
+import { SerialConsole } from '../lib/SerialConsole';
+import { LOCAL_ACP_ASSET, LOCAL_ACP_MOUNT } from '../lib/LocalAcpPaths';
 import { webview } from '@kit.ArkWeb';
 import { pasteboard, deviceInfo } from '@kit.BasicServicesKit'
-import appOption, { CursorShape, savePreference, UserFont, UserFontData } from '../model/appOption';
+import appOption, { CursorShape, savePreference, UserFont, UserFontData, normalizeTerminalColor, terminalColorIsLight } from '../model/appOption';
 import { common } from '@kit.AbilityKit';
 import { SymbolGlyphModifier } from '@kit.ArkUI';
 import stringToArrayBuffer from '../lib/stringToArrayBuffer';
@@ -14,18 +15,11 @@ import {
   applyVirtualKeyModifiers,
   FunctionKeySequences,
   getVirtualKeyMetrics,
-  NormalKeySequences
+  NormalKeySequences,
+  VirtualKeyMetrics
 } from '../lib/terminalVirtualKeys';
 
 const DOMAIN = 0x0000;
-
-const VKeyMetrics = getVirtualKeyMetrics(deviceInfo.deviceType)
-const VKeyMargin = VKeyMetrics.margin;
-const VKeyPadding = VKeyMetrics.padding;
-const VKeyHeight = VKeyMetrics.height;
-const VKeyWidth = VKeyMetrics.width;
-const VKeyFontSize = VKeyMetrics.fontSize;
-const VKeyRadius = VKeyMetrics.radius;
 
 @Component
 export default struct WebTerminal {
@@ -33,12 +27,15 @@ export default struct WebTerminal {
   @State ctrlPressed: boolean = false
   @State shiftPressed: boolean = false
   @State fnPressed: boolean = false
+  @State private keyMetrics: VirtualKeyMetrics = getVirtualKeyMetrics(360)
+  private terminalWidth: number = 360
   @Watch('onFontSizeChanged') @StorageProp(appOption.terminalFontSize) fontSize: number | null = null
   @Watch('onFontFamilyChanged') @StorageProp(appOption.terminalFontFamily) fontFamily: string = 'Default'
   @Watch('onCursorShapeChanged') @StorageProp(appOption.terminalCursorShape) cursorShape: CursorShape | null = null
   @Watch('onCursorBlinkChanged') @StorageProp(appOption.terminalCursorBlink) cursorBlink: boolean | null = null
   @Watch('saveShowVirtKey') @StorageProp(appOption.showVirtKey) showVirtKey: boolean = true
   @StorageProp(appOption.vncEnabled) vncEnabled: boolean = false
+  @StorageProp('agSerialBootstrapBusy') serialBootstrapBusy: boolean = false
   @Watch('onLigaturesChanged') @StorageProp(appOption.terminalLigatures) termLigatures: boolean = false
   @Watch('onItalicChanged') @StorageProp(appOption.terminalItalic) termItalic: boolean = true
   @Watch('onBgColorChanged') @StorageProp(appOption.terminalBackgroundColor) termBgColor: string = '#000000'
@@ -51,6 +48,19 @@ export default struct WebTerminal {
   applicationMode: boolean = false
   immersiveButton: ImmersiveButtonModifier = new ImmersiveButtonModifier()
   immersiveToggle: ImmersiveToggleModifier = new ImmersiveToggleModifier()
+  private unsubscribeSerial: (() => void) | undefined = undefined
+  private serialLoadEpoch: number = 0
+
+  aboutToDisappear(): void {
+    this.serialLoadEpoch++
+    if (this.unsubscribeSerial) this.unsubscribeSerial()
+    this.unsubscribeSerial = undefined
+    if (this.resizeTimeout !== undefined) clearTimeout(this.resizeTimeout)
+    if (this.flushTimeoutID !== undefined) clearTimeout(this.flushTimeoutID)
+    this.resizeTimeout = undefined
+    this.flushTimeoutID = undefined
+    this.pendingChunks = []
+  }
 
   @Builder
   contextMenu(webController: WebviewController) {
@@ -71,12 +81,15 @@ export default struct WebTerminal {
       PasteButton({ text: PasteDescription.PASTE, buttonType: ButtonType.Normal })
         .onClick(async (event: ClickEvent, result: PasteButtonOnClickResult) => {
           if (PasteButtonOnClickResult.SUCCESS === result) {
+            if (SerialConsole.isInputBusy()) return
+            const inputEpoch = SerialConsole.inputEpoch()
+            const loadEpoch = this.serialLoadEpoch
             let board = pasteboard.getSystemPasteboard();
             const data = await board.getData()
+            if (loadEpoch !== this.serialLoadEpoch || !SerialConsole.acceptsInput(inputEpoch)) return
             const text = data.getPrimaryText()
-            const array = util.TextEncoder.create().encodeInto(text)
-            const base64 = new util.Base64Helper().encodeToStringSync(array)
-            webController.runJavaScript(`exports.paste(atob('${base64}'))`)
+            // 直接发送一次 UTF-8 文本，避免跨 Web 异步回调在解锁后重放粘贴。
+            this.sendInput(text, inputEpoch)
           }
         })
         .fontColor(Color.White)
@@ -99,13 +112,13 @@ export default struct WebTerminal {
   @Builder
   buildVKey(name: string, value: string, appCode?: string) {
     Button(name, { buttonStyle: ButtonStyleMode.TEXTUAL })
-      .height(VKeyHeight)
-      .width(VKeyWidth)
-      .borderRadius(VKeyRadius)
-      .fontSize(VKeyFontSize)
-      .fontColor($r('sys.color.white'))
-      .margin(VKeyMargin)
-      .padding({ left: VKeyPadding, right: VKeyPadding })
+      .height(this.keyMetrics.height)
+      .width(this.keyMetrics.width)
+      .borderRadius(this.keyMetrics.radius)
+      .fontSize(this.keyMetrics.fontSize)
+      .fontColor($r('app.color.ag_ink'))
+      .margin(this.keyMetrics.margin)
+      .padding({ left: this.keyMetrics.padding, right: this.keyMetrics.padding })
       .attributeModifier(this.immersiveButton)
       .onClick(() => {
         if (this.applicationMode && appCode) {
@@ -119,12 +132,14 @@ export default struct WebTerminal {
   @Builder
   toggleCtrlKey(name: string, action: () => void) {
     Toggle({ type: ToggleType.Button, isOn: this.ctrlPressed }) {
-      Text(name).fontSize(VKeyFontSize).fontWeight(FontWeight.Medium)
+      Text(name).fontSize(this.keyMetrics.fontSize).fontWeight(FontWeight.Medium).fontColor(Color.White)
+        .width('100%').margin(0).maxLines(1).textAlign(TextAlign.Center)
     }
-    .height(VKeyHeight)
-    .width(VKeyWidth)
-    .borderRadius(VKeyRadius)
-    .margin(VKeyMargin)
+    .height(this.keyMetrics.height)
+    .width(this.keyMetrics.width)
+    .borderRadius(this.keyMetrics.radius)
+    .margin(this.keyMetrics.margin)
+    .padding({ left: this.keyMetrics.padding, right: this.keyMetrics.padding })
     .backgroundColor($r('sys.color.black'))
     .selectedColor($r('sys.color.interactive_active'))
     .attributeModifier(this.immersiveToggle)
@@ -134,12 +149,14 @@ export default struct WebTerminal {
   @Builder
   toggleShiftKey(name: string, action: () => void) {
     Toggle({ type: ToggleType.Button, isOn: this.shiftPressed }) {
-      Text(name).fontSize(VKeyFontSize).fontWeight(FontWeight.Medium)
+      Text(name).fontSize(this.keyMetrics.fontSize).fontWeight(FontWeight.Medium).fontColor(Color.White)
+        .width('100%').margin(0).maxLines(1).textAlign(TextAlign.Center)
     }
-    .height(VKeyHeight)
-    .width(VKeyWidth)
-    .borderRadius(VKeyRadius)
-    .margin(VKeyMargin)
+    .height(this.keyMetrics.height)
+    .width(this.keyMetrics.width)
+    .borderRadius(this.keyMetrics.radius)
+    .margin(this.keyMetrics.margin)
+    .padding({ left: this.keyMetrics.padding, right: this.keyMetrics.padding })
     .backgroundColor($r('sys.color.black'))
     .selectedColor($r('sys.color.interactive_active'))
     .attributeModifier(this.immersiveToggle)
@@ -149,12 +166,14 @@ export default struct WebTerminal {
   @Builder
   toggleFnKey(name: string, action: () => void) {
     Toggle({ type: ToggleType.Button, isOn: this.fnPressed }) {
-      Text(name).fontSize(VKeyFontSize).fontWeight(FontWeight.Medium)
+      Text(name).fontSize(this.keyMetrics.fontSize).fontWeight(FontWeight.Medium).fontColor(Color.White)
+        .width('100%').margin(0).maxLines(1).textAlign(TextAlign.Center)
     }
-    .height(VKeyHeight)
-    .width(VKeyWidth)
-    .borderRadius(VKeyRadius)
-    .margin(VKeyMargin)
+    .height(this.keyMetrics.height)
+    .width(this.keyMetrics.width)
+    .borderRadius(this.keyMetrics.radius)
+    .margin(this.keyMetrics.margin)
+    .padding({ left: this.keyMetrics.padding, right: this.keyMetrics.padding })
     .backgroundColor($r('sys.color.black'))
     .selectedColor($r('sys.color.interactive_active'))
     .attributeModifier(this.immersiveToggle)
@@ -164,12 +183,13 @@ export default struct WebTerminal {
   @Builder
   settingsButton() {
     Button({ buttonStyle: ButtonStyleMode.TEXTUAL }) {
-      Image($r('app.media.gearshape')).width(16).height(16).padding(0)
+      Image($r('app.media.gearshape')).width(Math.min(16, this.keyMetrics.actionWidth)).height(Math.min(16, this.keyMetrics.actionWidth)).padding(0).fillColor($r('app.color.ag_ink'))
     }
-    .height(VKeyHeight)
-    .width(VKeyHeight)
-    .borderRadius(VKeyRadius)
-    .margin(VKeyMargin)
+    .height(this.keyMetrics.height)
+    .width(this.keyMetrics.actionWidth)
+    .borderRadius(this.keyMetrics.radius)
+    .margin(this.keyMetrics.margin)
+    .padding(0)
     .attributeModifier(this.immersiveButton)
     .bindMenu(this.settingsButtonOptions())
   }
@@ -208,20 +228,76 @@ export default struct WebTerminal {
   @Builder
   hideVKeyButton() {
     Button('▼', { buttonStyle: ButtonStyleMode.TEXTUAL })
-      .height(VKeyHeight)
-      .width(VKeyHeight)
-      .borderRadius(VKeyRadius)
-      .margin(VKeyMargin)
-      .padding({ left: VKeyPadding, right: VKeyPadding })
-      .fontColor($r('sys.color.white'))
+      .height(this.keyMetrics.height)
+      .width(this.keyMetrics.actionWidth)
+      .borderRadius(this.keyMetrics.radius)
+      .margin(this.keyMetrics.margin)
+      .padding({ left: this.keyMetrics.padding, right: this.keyMetrics.padding })
+      .fontSize(this.keyMetrics.actionFontSize)
+      .fontColor($r('app.color.ag_ink'))
       .attributeModifier(this.immersiveButton)
       .onClick(() => {
         this.showVirtKey = false
       })
   }
 
+  private startGuestBridge(): void {
+    const dir = '/run/antigravity-bridge';
+    const command = 'if ! command -v node >/dev/null || ! command -v agy >/dev/null; then ' +
+      "printf '%s\\n' '请先在 CLI 工具中检查或安装本机 CLI。'; " +
+      "elif ! command -v flock >/dev/null; then printf '%s\\n' '缺少 util-linux 的 flock。'; else " +
+      'mkdir -p ' + dir + ' /mnt/share /run/antigravity-studio && (mountpoint -q ' + dir +
+      ' || mount -t 9p -o trans=virtio,version=9p2000.L,ro ' + LOCAL_ACP_MOUNT + ' ' + dir +
+      ') && (mountpoint -q /mnt/share || mount -t 9p -o trans=virtio,version=9p2000.L hostshare /mnt/share)' +
+      ' && { nohup flock -n /run/antigravity-studio/bridge.lock node ' + dir + '/' + LOCAL_ACP_ASSET +
+      " >>/tmp/agy-acp-bridge.log 2>&1 </dev/null & printf '%s\\n' '已提交桥接启动请求。回到对话页连接即可。'; }; fi\n";
+    this.sendInput(command);
+  }
+
+  private localToolMenu(): MenuElement[] {
+    return [
+      { value: '检查 CLI 版本', action: (): void => { this.sendInput('agy --version\n'); } },
+      { value: '安装本机 CLI', action: (): void => { this.sendInput('apt-get update && apt-get install -y ca-certificates curl xz-utils && if ! command -v node >/dev/null 2>&1; then curl -fsSL https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-arm64.tar.xz -o /tmp/node.tar.xz && mkdir -p /opt/node && tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 && ln -sf /opt/node/bin/node /usr/local/bin/node && ln -sf /opt/node/bin/npm /usr/local/bin/npm; fi && curl -fsSL https://antigravity.google/cli/install.sh | bash\n'); } },
+
+    ];
+  }
+
+  private terminalBackgroundIsLight(): boolean {
+    return terminalColorIsLight(this.termBgColor)
+  }
+
+  private terminalChromeMainColor(): string {
+    return this.terminalBackgroundIsLight() ? '#17212B' : '#D6DEE9'
+  }
+
+  private terminalChromeMutedColor(): string {
+    return this.terminalBackgroundIsLight() ? '#41515F' : '#BED1E9'
+  }
+
+  private terminalChromeActionColor(): string {
+    return this.terminalBackgroundIsLight() ? '#174E8C' : '#C2D8FF'
+  }
+
+  @Builder
+  buildAntigravityQuickBar() {
+    Row({ space: 8 }) {
+      Text('>_').fontFamily('monospace').fontSize(14).fontColor(this.terminalChromeMutedColor()).accessibilityLevel('no')
+      Text(this.serialBootstrapBusy ? '准备控制服务…' : 'Bash').fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.terminalChromeMainColor())
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        .accessibilityText(this.serialBootstrapBusy ? '准备控制服务' : 'Bash')
+      Button('启动桥接', { buttonStyle: ButtonStyleMode.TEXTUAL })
+        .enabled(!this.serialBootstrapBusy)
+        .height(48).fontSize(14).fontColor(this.terminalChromeActionColor()).accessibilityText('在本机终端启动会话桥接').onClick((): void => this.startGuestBridge())
+      Button('CLI 工具', { buttonStyle: ButtonStyleMode.TEXTUAL })
+        .enabled(!this.serialBootstrapBusy)
+        .height(48).fontSize(13).fontColor(this.terminalChromeMainColor()).accessibilityText('打开 CLI 工具菜单')
+        .bindMenu(this.localToolMenu())
+      }.width('100%').padding({ left: 17, right: 17 }).backgroundColor(this.termBgColor)
+  }
+
   build() {
     Column() {
+      this.buildAntigravityQuickBar()
       Web({
         src: $rawfile('term/term.html'),
         controller: this.webviewController
@@ -252,7 +328,7 @@ export default struct WebTerminal {
           }
         }`
         })
-        .backgroundColor('#000')
+        .backgroundColor(this.termBgColor)
         .layoutWeight(1)
         .bindContextMenu(this.contextMenu(this.webviewController), ResponseType.RightClick)
       if (this.virtKeyEnabled) {
@@ -264,18 +340,25 @@ export default struct WebTerminal {
       }
     }
     .height('100%')
+    .width('100%')
+    .onAreaChange((_old: Area, next: Area): void => {
+      const width = Number(next.width)
+      if (!Number.isFinite(width) || width <= 0 || Math.abs(width - this.terminalWidth) < 0.1) return
+      this.terminalWidth = width
+      this.keyMetrics = getVirtualKeyMetrics(width)
+    })
   }
 
   @Builder
   buildShowVirtualKeysButton() {
     Column() {
       Button('▲', { buttonStyle: ButtonStyleMode.TEXTUAL })
-        .width(120)
+        .width(this.keyMetrics.expandWidth)
         .height(16)
-        .fontSize(16)
-        .borderRadius(VKeyRadius)
-        .fontColor('#444')
-        .padding({ left: VKeyPadding, right: VKeyPadding })
+        .fontSize(Math.min(16, this.keyMetrics.expandWidth / 3.6))
+        .borderRadius(this.keyMetrics.radius)
+        .fontColor($r('app.color.ag_ink'))
+        .padding({ left: this.keyMetrics.padding, right: this.keyMetrics.padding })
         .attributeModifier(this.immersiveButton)
         .onClick(() => {
           this.showVirtKey = true
@@ -301,7 +384,8 @@ export default struct WebTerminal {
           this.buildVKey('F6', FunctionKeySequences.F6);
           this.settingsButton();
         }
-        .margin({ left: 5, right: 5 })
+        .width('100%')
+        .padding({ left: this.keyMetrics.rowMargin, right: this.keyMetrics.rowMargin })
 
         Row() {
           this.buildVKey('F7', FunctionKeySequences.F7);
@@ -315,7 +399,8 @@ export default struct WebTerminal {
           this.buildVKey('F12', FunctionKeySequences.F12);
           this.hideVKeyButton();
         }
-        .margin({ left: 5, right: 5 })
+        .width('100%')
+        .padding({ left: this.keyMetrics.rowMargin, right: this.keyMetrics.rowMargin })
       } else {
         Row() {
           this.buildVKey('ESC', NormalKeySequences.ESC);
@@ -331,7 +416,8 @@ export default struct WebTerminal {
 
           this.settingsButton();
         }
-        .margin({ left: 5, right: 5 })
+        .width('100%')
+        .padding({ left: this.keyMetrics.rowMargin, right: this.keyMetrics.rowMargin })
 
         Row() {
           this.buildVKey('TAB', NormalKeySequences.TAB);
@@ -346,9 +432,10 @@ export default struct WebTerminal {
           this.buildVKey('→', NormalKeySequences.RIGHT, NormalKeySequences.RIGHT_APP);
           this.hideVKeyButton();
         }
-        .margin({ left: 5, right: 5 })
+        .width('100%')
+        .padding({ left: this.keyMetrics.rowMargin, right: this.keyMetrics.rowMargin })
       }
-    }
+    }.width('100%')
   }
 
   async saveShowVirtKey() {
@@ -374,8 +461,10 @@ export default struct WebTerminal {
   }
   //  ============== for javascript in ArkWeb ================
 
-  sendInput(data: string): void {
-    hilog.info(DOMAIN, 'WebTerminal', 'sendInput, data: %{public}s', data);
+  sendInput(data: string, inputEpoch: number = SerialConsole.inputEpoch()): void {
+
+    // 引导期间拒绝输入，包含粘贴、快捷键和调整尺寸的控制序列。
+    if (!SerialConsole.acceptsInput(inputEpoch)) return
 
     const modifierResult = applyVirtualKeyModifiers(data, this.ctrlPressed, this.shiftPressed)
     data = modifierResult.data
@@ -386,22 +475,23 @@ export default struct WebTerminal {
     if (modifierResult.shouldResetCtrl) {
       this.toggleCtrl()
     }
-    if (modifierResult.shiftConverted) {
-      hilog.info(DOMAIN, 'WebTerminal', 'sendInput with Shift, converted to: %{public}s', data);
-    }
 
     let buffer = stringToArrayBuffer(data, 'utf-8');
-    napi.sendInput(buffer)
+    SerialConsole.sendUserInput(buffer, inputEpoch)
 
     // Ctrl: 一次性模式，发送后自动重置 | Shift: 状态保持，需要用户手动点击取消
   }
 
   async load(): Promise<void> {
     this.webviewController.runJavaScript('exports.setFocused(true)')
-    napi.onData((d: ArrayBuffer): void => this.onData(d))
-    napi.onShutdown((): void => {
+    const loadEpoch = ++this.serialLoadEpoch
+    if (this.unsubscribeSerial) this.unsubscribeSerial()
+    this.unsubscribeSerial = undefined
+    const unsubscribe = await SerialConsole.subscribe((d: ArrayBuffer): void => this.onData(d), (): void => {
       void this.onShutdown()
-    })
+    }, true)
+    if (loadEpoch !== this.serialLoadEpoch) { unsubscribe(); return }
+    this.unsubscribeSerial = unsubscribe
     const vmStatus = AppStorage.get(appOption.currentEmulatorStatus) as string | undefined
     if (vmStatus === 'ABNORMAL') {
       const message = this.getUIContext().getHostContext()?.resourceManager.getStringByNameSync('pm_status_qmp_connect_failed')
@@ -417,8 +507,14 @@ export default struct WebTerminal {
 
     if (this.resizeTimeout !== undefined) {
       clearTimeout(this.resizeTimeout!!)
+      this.resizeTimeout = undefined
     }
-    this.resizeTimeout = setTimeout(() => this.sendInput('\x1b' + `[8;${height};${width}t`), 100)
+    if (SerialConsole.isInputBusy()) return
+    const inputEpoch = SerialConsole.inputEpoch()
+    this.resizeTimeout = setTimeout(() => {
+      this.resizeTimeout = undefined
+      this.sendInput('\x1b' + `[8;${height};${width}t`, inputEpoch)
+    }, 100)
   }
 
   // 性能优化：输出缓冲区
@@ -550,7 +646,7 @@ export default struct WebTerminal {
   }
 
   getBackgroundColor(): string {
-    return this.termBgColor
+    return normalizeTerminalColor(this.termBgColor)
   }
 
   getBackgroundBlur(): number {
@@ -583,7 +679,7 @@ export default struct WebTerminal {
   }
 
   onBgColorChanged() {
-    this.webviewController.runJavaScript(`exports.setBackgroundColor(${JSON.stringify(this.termBgColor)})`)
+    this.webviewController.runJavaScript(`exports.setBackgroundColor(${JSON.stringify(normalizeTerminalColor(this.termBgColor))})`)
   }
 
   onBgImageChanged() {

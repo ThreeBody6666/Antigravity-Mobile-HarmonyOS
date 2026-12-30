@@ -13,16 +13,16 @@ class MenuOption {
 
 @Component
 export default struct EmulatorManagementContent {
+  @Prop withinNavigation: boolean = false
   immersiveButton: ImmersiveButtonModifier = new ImmersiveButtonModifier()
 
   build() {
     Column() {
       Row() {
-        BackButton()
-          .padding({ left: 15 })
-
-        Text($r('app.string.emulator_management_title'))
-          .fontSize(18)
+        if (!this.withinNavigation) {
+          BackButton().padding({ left: 15 })
+          Text($r('app.string.emulator_management_title')).fontSize(18)
+        }
 
         Blank().layoutWeight(1)
 
@@ -43,10 +43,11 @@ export default struct EmulatorManagementContent {
           .borderRadius(4)
           .hoverEffect(HoverEffect.Highlight)
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.8 })
-          .margin({ right: 5 })
           .bindMenu(this.getMenuOptions())
       }
-      .height(56)
+      .width('100%')
+      .height(48)
+      .padding({ left: 16, right: 16 })
 
       EmulatorListGrid({
         onEditEmulator: (item, edit) => {
@@ -59,8 +60,10 @@ export default struct EmulatorManagementContent {
             this.openEditEmulatorDialog(item)
           }
         }
-      })
+      }).layoutWeight(1)
     }
+    .width('100%')
+    .height('100%')
   }
 
   private openEditEmulatorDialog(item: Emulator) {

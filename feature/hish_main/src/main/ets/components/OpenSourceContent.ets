@@ -17,7 +17,10 @@ export struct OpenSourceContent {
           return false;
         }
       })
-      .backgroundColor('#000000')
+      .darkMode(WebDarkMode.Auto)
+      .backgroundColor($r('app.color.ag_sheet'))
+      .height(360)
+      .borderRadius(12)
   }
 
   async toWebBrowser(url: string): Promise<void> {

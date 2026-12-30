@@ -1,20 +1,28 @@
 {
   "string": [
     {
+      "name": "app_title",
+      "value": "Antigravity Mobile"
+    },
+    {
+      "name": "based_on_hish",
+      "value": "基于 HiSH · github.com/harmoninux/HiSH"
+    },
+    {
       "name": "module_desc",
-      "value": "HiSH, Run Linux Shell on HarmonyOS"
+      "value": "Local Antigravity Agent on HarmonyOS"
     },
     {
       "name": "shared_desc",
-      "value": "HiSH shared module"
+      "value": "Antigravity shared module"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "HiSH, Run Linux Shell on HarmonyOS"
+      "value": "Run Antigravity CLI and custom models locally"
     },
     {
       "name": "EntryAbility_label",
-      "value": "HiSH Dev"
+      "value": "Antigravity"
     },
     {
       "name": "Setting_title",
@@ -118,7 +126,7 @@
     },
     {
       "name": "setting_reset_linux_content",
-      "value": "Data in Linux will be cleared and HiSH will restart, continue?"
+      "value": "Data in Linux will be cleared and Antigravity will restart, continue?"
     },
     {
       "name": "setting_reset_linux_title",
@@ -166,11 +174,11 @@
     },
     {
       "name": "empty_shared_folder_prompt",
-      "value": "Click the Add at top right to add files to shared folder\nThen you can access it in /mnt/share of HiSH"
+      "value": "Click the Add at top right to add files to shared folder\nThen you can access it in /mnt/share of Antigravity"
     },
     {
       "name": "restart_hish_to_apply_changes",
-      "value": "Port mapping saved, will applied after HiSH restarted"
+      "value": "Port mapping saved, will be applied after Antigravity restarts"
     },
     {
       "name": "copy_text",
@@ -338,7 +346,7 @@
     },
     {
       "name": "like_this_app",
-      "value": "I like HiSH"
+      "value": "I like Antigravity"
     },
     {
       "name": "image_management",
@@ -1026,7 +1034,7 @@
     },
     {
       "name": "msg_shared_folder_guide",
-      "value": "Click top right to add files.\\nAccess at /mnt/share in HiSH.\\nSee \""
+      "value": "Click top right to add files.\\nAccess at /mnt/share in Antigravity.\\nSee \""
     },
     {
       "name": "msg_shared_folder_guide_link",
@@ -1446,7 +1454,7 @@
     },
     {
       "name": "msg_restart_confirm",
-      "value": "This will restart HiSH and launch"
+      "value": "This will restart Antigravity and launch"
     },
     {
       "name": "msg_restart_confirm_suffix",
